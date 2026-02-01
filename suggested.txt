@@ -1,0 +1,20 @@
+name of the profile all capsluck
+
+enchance the design in the profile view 
+
+make not multiple login in same acc for security
+
+sending report seperated the student section by each student then the subjects
+
+make sure not upload dublicate profile picture  
+
+
+
+
+in the student view they pick the semester and year they what to retrive the data 
+
+also reset the history attendance 
+
+
+display only the subject enroll Choose Your Subject
+All Semesters

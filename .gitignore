@@ -1,0 +1,20 @@
+# node_modules
+# dist
+# .DS_Store
+# server/public
+# vite.config.ts.*
+# *.tar.gz
+inv
+venv
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+db.sqlite3
+db.sqlite3-wal
+db.sqlite3-shm
+
+media
+

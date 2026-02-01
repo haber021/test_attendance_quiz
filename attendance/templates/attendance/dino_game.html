@@ -1,0 +1,871 @@
+{% extends "attendance/base.html" %}
+{% load static %}
+
+{% block title %}Quiz Game - Educational Challenge{% endblock %}
+
+{% block extra_head %}
+<!-- Anti-cheating measures -->
+<meta name="screenshot" content="disabled">
+<style>
+    /* Hide navbar when in quiz mode */
+    body.quiz-active nav.navbar {
+        display: none !important;
+    }
+    body.quiz-active .container {
+        max-width: 100% !important;
+        padding: 0 !important;
+    }
+    /* Prevent screenshot on mobile */
+    @media (max-width: 768px) {
+        body.quiz-active {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -khtml-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+    }
+    /* Warning overlay for tab switching */
+    #quiz-warning-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(220, 38, 38, 0.95);
+        z-index: 9999;
+        justify-content: center;
+        align-items: center;
+        flex-direction: column;
+        color: white;
+    }
+    #quiz-warning-overlay.active {
+        display: flex;
+    }
+    #quiz-warning-overlay h1 {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+    }
+    #quiz-warning-overlay p {
+        font-size: 1.5rem;
+        text-align: center;
+        max-width: 600px;
+    }
+    
+    /* Flash warning animation for violation counter */
+    @keyframes flashWarning {
+        0%, 100% {
+            background-color: transparent;
+            transform: scale(1);
+        }
+        25% {
+            background-color: rgba(239, 68, 68, 0.3);
+            transform: scale(1.1);
+        }
+        50% {
+            background-color: rgba(239, 68, 68, 0.6);
+            transform: scale(1.15);
+        }
+        75% {
+            background-color: rgba(239, 68, 68, 0.3);
+            transform: scale(1.1);
+        }
+    }
+    
+    .flash-warning {
+        animation: flashWarning 0.5s ease-in-out;
+        padding: 8px 16px;
+        border-radius: 8px;
+        display: inline-block;
+    }
+    
+    /* Responsive mobile optimizations */
+    @media (max-width: 768px) {
+        #quiz-warning-overlay h1 {
+            font-size: 2rem;
+        }
+        #quiz-warning-overlay p {
+            font-size: 1.2rem;
+            padding: 0 20px;
+        }
+        #violation-count {
+            font-size: 1.5rem !important;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Warning overlay for tab switching -->
+<div id="quiz-warning-overlay">
+    <h1>⚠️ WARNING!</h1>
+    <p>You switched tabs during the exam. This action has been logged.</p>
+    <p id="violation-count" style="font-size: 2rem; font-weight: bold; margin-top: 1rem;">Violations: 0</p>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div id="dino-game-root" class="dino-game-root">
+            <!-- Lobby Screen -->
+            <section id="dino-lobby-screen" class="dino-screen active">
+                <div class="dino-card dino-lobby-card">
+                    <header class="dino-card-header">
+                        <div class="dino-title-section">
+                            <h2 class="dino-title">🎮 Quiz Challenge</h2>
+                            <p class="dino-subtitle">Complete the steps below to start your quiz!</p>
+                        </div>
+                    </header>
+
+                    <!-- Progress Steps Indicator -->
+                    <div class="steps-progress-container">
+                        <div class="steps-progress-bar">
+                            <div class="step-item active" data-step="1">
+                                <div class="step-circle">1</div>
+                                <div class="step-label">Academic Year</div>
+                            </div>
+                            <div class="step-connector"></div>
+                            <div class="step-item" data-step="2">
+                                <div class="step-circle">2</div>
+                                <div class="step-label">Semester</div>
+                            </div>
+                            <div class="step-connector"></div>
+                            <div class="step-item" data-step="3">
+                                <div class="step-circle">3</div>
+                                <div class="step-label">Subject</div>
+                            </div>
+                            <div class="step-connector"></div>
+                            <div class="step-item" data-step="4">
+                                <div class="step-circle">4</div>
+                                <div class="step-label">Folder</div>
+                            </div>
+                            <div class="step-connector"></div>
+                            <div class="step-item" data-step="5">
+                                <div class="step-circle">5</div>
+                                <div class="step-label">Question Type</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dino-card-body">
+                        <div class="row g-4">
+                            <div class="col-lg-12">
+
+                                <!-- Step 1: Academic Year -->
+                                <div class="dino-section step-section" id="step-1" data-step="1">
+                                    <h5 class="dino-section-title">
+                                        <i class="bi bi-calendar-range"></i> Step 1: Select Academic Year
+                                        <span class="badge bg-primary ms-2">Required</span>
+                                    </h5>
+                                    <div class="step-content">
+                                        <div class="academic-year-display" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
+                                            <i class="bi bi-calendar-event" style="font-size: 2rem; margin-bottom: 10px; display: block;"></i>
+                                            <div style="font-size: 0.875rem; opacity: 0.9; margin-bottom: 8px;">Current Academic Year</div>
+                                            <div style="font-weight: 700; font-size: 1.5rem;" id="academic-year-display">{{ academic_year }}</div>
+                                        </div>
+                                        <div class="mt-3 text-center">
+                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="1" onclick="console.log('Button clicked via onclick!'); window.handleStepNext(1);">
+                                                Continue <i class="bi bi-arrow-right"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Step 2: Semester Selector -->
+                                <div class="dino-section step-section" id="step-2" data-step="2" style="display: none;">
+                                    <h5 class="dino-section-title">
+                                        <i class="bi bi-calendar3"></i> Step 2: Select Semester
+                                        <span class="badge bg-primary ms-2">Required</span>
+                                    </h5>
+                                    <div class="step-content">
+                                        <div class="semester-selection">
+                                            <div class="row g-3">
+                                                <div class="col-md-6">
+                                                    <div class="semester-card {% if semester == '1st Semester' %}active{% endif %}" data-semester="1st Semester">
+                                                        <i class="bi bi-1-circle-fill"></i>
+                                                        <h4>1st Semester</h4>
+                                                        <p class="mb-0">First Half of Academic Year</p>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="semester-card {% if semester == '2nd Semester' %}active{% endif %}" data-semester="2nd Semester">
+                                                        <i class="bi bi-2-circle-fill"></i>
+                                                        <h4>2nd Semester</h4>
+                                                        <p class="mb-0">Second Half of Academic Year</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <input type="hidden" id="semester-selector" value="{{ semester }}">
+                                        </div>
+                                        <div class="mt-3 d-flex justify-content-between">
+                                            <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="2">
+                                                <i class="bi bi-arrow-left"></i> Back
+                                            </button>
+                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="2">
+                                                Continue <i class="bi bi-arrow-right"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Step 3: Subject Selection -->
+                                <div class="dino-section step-section" id="step-3" data-step="3" style="display: none;">
+                                    <h5 class="dino-section-title">
+                                        <i class="bi bi-book"></i> Step 3: Choose Your Subject
+                                        <span class="badge bg-primary ms-2">Required</span>
+                                    </h5>
+                                    <div class="step-content">
+                                        <div class="alert alert-info mb-3">
+                                            <i class="bi bi-info-circle"></i> Showing subjects for <strong><span id="selected-semester-display">{{ semester }}</span></strong>
+                                        </div>
+                                        <div id="dino-subject-list" class="dino-subject-list">
+                                            {% if subject_categories %}
+                                                {% for s in subject_categories %}
+                                                    <button type="button"
+                                                            class="dino-pill subject-pill{% if forloop.first %} active{% endif %}"
+                                                            data-subject-id="{{ s.id }}"
+                                                            data-subject-code="{{ s.code }}"
+                                                            title="{{ s.semester }}">
+                                                        {{ s.name }} ({{ s.code }})
+                                                        <small class="ms-1 opacity-75">{{ s.semester }}</small>
+                                                    </button>
+                                                {% endfor %}
+                                            {% else %}
+                                                <p class="text-muted small mb-0">
+                                                    No subjects available. Please contact your administrator.
+                                                </p>
+                                            {% endif %}
+                                        </div>
+                                        <div class="mt-3 d-flex justify-content-between">
+                                            <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="3">
+                                                <i class="bi bi-arrow-left"></i> Back
+                                            </button>
+                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="3" disabled>
+                                                Continue <i class="bi bi-arrow-right"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Step 4: Question Folder (Optional) -->
+                                <div class="dino-section step-section" id="step-4" data-step="4" style="display: none;">
+                                    <h5 class="dino-section-title">
+                                        <i class="bi bi-folder"></i> Step 4: Question Folder
+                                        <span class="badge bg-info ms-2">Optional</span>
+                                    </h5>
+                                    <div class="step-content">
+                                        <div class="dino-pill-group" id="dino-folder-group">
+                                            <button type="button" class="dino-pill folder-pill active" data-folder-id="">
+                                                All Folders
+                                            </button>
+                                            <div id="dino-folder-list" style="display: contents;">
+                                                <!-- Folders will be populated by JavaScript based on selected subject -->
+                                            </div>
+                                        </div>
+                                        <small class="text-muted d-block mt-2">
+                                            <i class="bi bi-info-circle"></i> Select a folder to use its timer and feedback settings
+                                        </small>
+                                        <div class="mt-3 d-flex justify-content-between">
+                                            <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="4">
+                                                <i class="bi bi-arrow-left"></i> Back
+                                            </button>
+                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="4">
+                                                Continue <i class="bi bi-arrow-right"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Step 5: Question Type -->
+                                <div class="dino-section step-section" id="step-5" data-step="5" style="display: none;">
+                                    <h5 class="dino-section-title">
+                                        <i class="bi bi-list-check"></i> Step 5: Select Question Type
+                                        <span class="badge bg-info ms-2">Optional</span>
+                                    </h5>
+                                    <div class="step-content">
+                                        <div class="dino-pill-group" id="dino-question-type-group">
+                                            <button type="button" class="dino-pill question-type-pill active" data-question-type="">
+                                                All Types
+                                            </button>
+                                            {% for qt_value, qt_label in question_types %}
+                                                <button type="button" class="dino-pill question-type-pill" data-question-type="{{ qt_value }}">
+                                                    {{ qt_label }}
+                                                </button>
+                                            {% endfor %}
+                                        </div>
+                                        <div class="mt-3 d-flex justify-content-between">
+                                            <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="5">
+                                                <i class="bi bi-arrow-left"></i> Back
+                                            </button>
+                                            <button type="button" class="btn btn-success btn-lg" id="dino-start-btn">
+                                                <i class="bi bi-play-circle-fill"></i> Start Quiz
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+
+                    <footer class="dino-card-footer justify-content-center">
+                        <div class="d-flex align-items-center gap-2 small text-muted">
+                            <i class="bi bi-info-circle"></i>
+                            <span id="step-info-text">Complete each step to configure your quiz</span>
+                        </div>
+                    </footer>
+                </div>
+            </section>
+
+            <!-- Game Screen -->
+            <section id="dino-game-screen" class="dino-screen">
+                <div class="dino-card dino-game-card">
+                    <header class="dino-card-header dino-game-header">
+                        <div class="dino-stat dino-stat-score" style="display: none;">
+                            <i class="bi bi-trophy-fill"></i>
+                            <span class="stat-label">Score</span>
+                            <span class="stat-value" id="dino-score">0</span>
+                        </div>
+                        <div class="dino-stat dino-stat-time">
+                            <i class="bi bi-clock-fill"></i>
+                            <span class="stat-label">Time</span>
+                            <span class="stat-value" id="dino-time">00:00</span>
+                        </div>
+                        <div class="dino-stat dino-stat-progress">
+                            <i class="bi bi-list-ol"></i>
+                            <span class="stat-label">Progress</span>
+                            <span class="stat-value" id="dino-question-count">0/10</span>
+                        </div>
+                    </header>
+
+                    <div class="dino-card-body dino-game-body" style="display: flex; justify-content: center; align-items: center; min-height: 400px;">
+                        <!-- Quiz panel -->
+                        <div class="dino-quiz-panel" id="dino-quiz-panel" style="max-width: 800px; width: 100%; position: relative;">
+                            <div class="dino-quiz-header">
+                                <span class="badge bg-primary-soft dino-subject-badge" id="dino-quiz-subject-label">
+                                    <i class="bi bi-mortarboard-fill"></i> Math Quiz
+                                </span>
+                                <span class="dino-quiz-timer" id="dino-quiz-timer-label">
+                                    <i class="bi bi-hourglass-split"></i> <span class="timer-value">15s</span>
+                                </span>
+                            </div>
+                            <div class="dino-quiz-question" id="dino-quiz-question">
+                                Find lim x→∞ (1 + 1/x)^x = ?
+                            </div>
+                            <div class="dino-quiz-options" id="dino-quiz-options">
+                                <!-- Options injected by JS -->
+                            </div>
+                            <div class="dino-quiz-progress">
+                                <div class="dino-quiz-progress-bar" id="dino-quiz-progress-bar"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Review Screen (Only when timer disabled) -->
+            <section id="dino-review-screen" class="dino-screen">
+                <div class="dino-card dino-review-card">
+                    <header class="dino-card-header">
+                        <div class="dino-title-section text-center w-100">
+                            <h2 class="dino-title"><i class="bi bi-clipboard-check"></i> Review Your Answers</h2>
+                            <p class="dino-subtitle">You can change your answers before submitting</p>
+                        </div>
+                    </header>
+
+                    <div class="dino-card-body">
+                        <div class="alert alert-info mb-4">
+                            <i class="bi bi-info-circle"></i> <strong>Review Mode:</strong> Click on any question to change your answer. Your final score will be calculated after you submit.
+                        </div>
+                        <div id="dino-review-list" class="dino-review-list">
+                            <!-- Questions will be populated by JavaScript -->
+                        </div>
+                    </div>
+
+                    <footer class="dino-card-footer justify-content-between">
+                        <div class="text-muted small">
+                            <i class="bi bi-hourglass"></i> Time taken: <span id="dino-review-time">00:00</span>
+                        </div>
+                        <div>
+                            <button class="btn btn-outline-secondary me-2" id="dino-review-back" style="display: none;">
+                                <i class="bi bi-arrow-left"></i> Back to Lobby
+                            </button>
+                            <button class="btn btn-success" id="dino-review-submit">
+                                <i class="bi bi-check-circle"></i> Submit & View Results
+                            </button>
+                        </div>
+                    </footer>
+                </div>
+            </section>
+
+            <!-- Results Screen -->
+            <section id="dino-results-screen" class="dino-screen">
+                <div class="dino-card dino-results-card">
+                    <header class="dino-card-header dino-results-header">
+                        <div class="dino-title-section text-center w-100">
+                            <div class="dino-celebration-icon">🎉</div>
+                            <h2 class="dino-title">Amazing Work!</h2>
+                            <p class="dino-subtitle">You've completed the quiz challenge</p>
+                        </div>
+                    </header>
+
+                    <div class="dino-card-body">
+                        <div class="row g-4">
+                            <div class="col-lg-12">
+                                <div class="dino-performance text-center">
+                                    <h5 class="performance-title">
+                                        <i class="bi bi-bar-chart-fill"></i> Your Performance
+                                    </h5>
+                                    <ul class="dino-performance-list" id="dino-performance-list">
+                                        <!-- Filled by JS -->
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <footer class="dino-card-footer justify-content-center dino-results-actions">
+                        <a href="{% url 'question_answer_statistics' %}" class="btn btn-info me-2">
+                            <i class="bi bi-graph-up"></i> View Statistics
+                        </a>
+                        <button class="btn btn-outline-primary me-2" id="dino-results-new-subject">
+                            <i class="bi bi-arrow-left-circle"></i> Change Subject
+                        </button>
+                        <button class="btn btn-success" id="dino-results-play-again">
+                            <i class="bi bi-arrow-repeat"></i> Try Again
+                        </button>
+                    </footer>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+{{ subject_categories|json_script:"subject-categories-data" }}
+{{ folders|json_script:"folders-data" }}
+<link rel="stylesheet" href="{% static 'attendance/js/dino_game.css' %}?v=6">
+<script>
+    // Set config BEFORE loading the game script
+    const subjectCategoriesData = JSON.parse(document.getElementById('subject-categories-data').textContent);
+    const foldersData = JSON.parse(document.getElementById('folders-data').textContent);
+    window.DINO_GAME_CONFIG = {
+        studentName: "{{ student.name|escapejs }}",
+        subjectCategories: subjectCategoriesData,
+        folders: foldersData,
+        questionsApiUrl: "{% url 'dino_game_questions_api' %}",
+        saveAnswerUrl: "/api/dino-game/save-answer/",
+        subjectsApiUrl: "{% url 'dino_game_subjects_api' %}",
+        academicYear: "{{ academic_year|escapejs }}",
+    };
+    console.log('DINO_GAME_CONFIG set:', window.DINO_GAME_CONFIG);
+    console.log('Folders data:', foldersData);
+</script>
+<script src="{% static 'attendance/js/dino_game.js' %}?v=6"></script>
+
+<!-- Anti-cheating script -->
+<script>
+    let quizActive = false;
+    let violationCount = 0;
+    let quizPaused = false;
+    let quizStarted = false;  // Track if quiz has actually started (not just page load)
+    let pageLoadTime = Date.now();  // Track when page loaded
+    let isRefreshing = false;  // Track if page is being refreshed
+    let violationSessionKey = `viol_session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    
+    // Detect page refresh/unload - don't count violations during this
+    window.addEventListener('beforeunload', function() {
+        isRefreshing = true;
+    });
+    
+    // Function to return to quiz from warning
+    function returnToQuiz() {
+        document.getElementById('quiz-warning-overlay').classList.remove('active');
+        quizPaused = false;
+        
+        // Sync violation count when returning to quiz
+        syncViolationCount();
+    }
+    
+    // Function to sync violation count from server
+    function syncViolationCount() {
+        if (!quizActive || !violationSessionKey) return;
+        
+        fetch('/api/dino-game/get-violation-count/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                session_key: violationSessionKey
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                violationCount = data.count;
+                const violationCountElement = document.getElementById('violation-count');
+                if (violationCountElement) {
+                    violationCountElement.textContent = 'Violations: ' + violationCount;
+                }
+                // Save to localStorage
+                localStorage.setItem('violationCount', violationCount);
+            }
+        })
+        .catch(err => {
+            console.error('Failed to sync violation count:', err);
+        });
+    }
+    
+    // Function to get current quiz context (subject and folder)
+    function getQuizContext() {
+        // Try to get from global variable set by dino_game.js
+        if (typeof currentSubject !== 'undefined' && currentSubject) {
+            return {
+                subject_id: currentSubject.id,
+                folder_id: typeof currentFolderId !== 'undefined' && currentFolderId ? currentFolderId : null
+            };
+        }
+        
+        // Fallback: try to get from active subject pill
+        const activePill = document.querySelector('.subject-pill.active');
+        if (activePill) {
+            const subjectId = activePill.getAttribute('data-subject-id');
+            return {
+                subject_id: subjectId,
+                folder_id: null
+            };
+        }
+        
+        return {
+            subject_id: null,
+            folder_id: null
+        };
+    }
+    
+    // Detect when quiz starts (when game screen is shown)
+    const observer = new MutationObserver(function(mutations) {
+        mutations.forEach(function(mutation) {
+            const gameScreen = document.getElementById('dino-game-screen');
+            const reviewScreen = document.getElementById('dino-review-screen');
+            
+            if (gameScreen && gameScreen.classList.contains('active')) {
+                quizActive = true;
+                quizStarted = true;  // Mark quiz as actually started by user
+                document.body.classList.add('quiz-active');
+                console.log('Quiz started - anti-cheating measures activated');
+            } else if (reviewScreen && reviewScreen.classList.contains('active')) {
+                quizActive = true;
+                quizStarted = true;  // Mark quiz as actually started by user
+                document.body.classList.add('quiz-active');
+                console.log('Review mode - anti-cheating measures activated');
+            } else {
+                quizActive = false;
+                document.body.classList.remove('quiz-active');
+            }
+        });
+    });
+    
+    // Observe changes to screen visibility
+    const gameRoot = document.getElementById('dino-game-root');
+    if (gameRoot) {
+        observer.observe(gameRoot, {
+            attributes: true,
+            attributeFilter: ['class'],
+            subtree: true,
+            childList: true
+        });
+    }
+    
+    // Detect tab switching (Page Visibility API)
+    document.addEventListener('visibilitychange', function() {
+        // Calculate time since page load
+        const timeSinceLoad = Date.now() - pageLoadTime;
+        const gracePeriod = 2000;  // 2 seconds grace period after page load
+        
+        // When user returns to the page, sync violation count
+        if (quizActive && !document.hidden && quizStarted && timeSinceLoad > gracePeriod) {
+            syncViolationCount();
+        }
+        
+        // Only count violations if:
+        // 1. Quiz has actually started (not just page load/restore)
+        // 2. Past the grace period (not during initial page load/refresh)
+        // 3. Tab is being hidden (switching away)
+        // 4. Quiz is not already paused
+        // 5. Page is not being refreshed/unloaded
+        if (quizActive && quizStarted && document.hidden && !quizPaused && !isRefreshing && timeSinceLoad > gracePeriod) {
+            quizPaused = true;
+            
+            // Immediately update UI optimistically
+            const tempViolationCount = violationCount + 1;
+            updateViolationCountUI(tempViolationCount);
+            
+            // Get quiz context (subject and folder)
+            const context = getQuizContext();
+            
+            // Log violation to server (backend will increment count)
+            fetch('/api/dino-game/log-violation/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    violation_type: 'tab_switch',
+                    timestamp: new Date().toISOString(),
+                    session_key: violationSessionKey,
+                    subject_id: context.subject_id,
+                    folder_id: context.folder_id
+                })
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    // Update local count from server response (sync with backend)
+                    violationCount = data.total_count;
+                    updateViolationCountUI(violationCount);
+                    
+                    // Save to localStorage for persistence
+                    localStorage.setItem('violationCount', violationCount);
+                    
+                    console.log('✅ Violation logged successfully - Total count:', violationCount);
+                    console.warn('⚠️ Tab switch detected! Violation #' + violationCount);
+                } else {
+                    console.error('❌ Failed to log violation:', data.error);
+                    // Revert to previous count if server rejects
+                    updateViolationCountUI(violationCount);
+                }
+            })
+            .catch(err => {
+                console.error('❌ Failed to log violation:', err);
+                // Keep optimistic update even if server request fails
+                violationCount = tempViolationCount;
+                localStorage.setItem('violationCount', violationCount);
+                console.warn('⚠️ Violation counted locally (offline mode)');
+            });
+        }
+    });
+    
+    // Helper function to update violation count in UI
+    function updateViolationCountUI(count) {
+        const violationCountElement = document.getElementById('violation-count');
+        if (violationCountElement) {
+            violationCountElement.textContent = 'Violations: ' + count;
+            
+            // Add visual feedback - flash the counter
+            violationCountElement.classList.add('flash-warning');
+            setTimeout(() => {
+                violationCountElement.classList.remove('flash-warning');
+            }, 500);
+        }
+        
+        // Show warning overlay
+        const warningOverlay = document.getElementById('quiz-warning-overlay');
+        if (warningOverlay) {
+            warningOverlay.classList.add('active');
+        }
+    }
+    
+    // Prevent right-click during quiz on mobile
+    document.addEventListener('contextmenu', function(e) {
+        if (quizActive && window.innerWidth <= 768) {
+            e.preventDefault();
+            return false;
+        }
+    });
+    
+    // Prevent screenshot shortcuts on mobile (Android)
+    document.addEventListener('keydown', function(e) {
+        if (quizActive) {
+            // Prevent Power + Volume Down (common screenshot combo)
+            if (e.key === 'PrintScreen' || (e.ctrlKey && e.shiftKey && e.key === 'S')) {
+                e.preventDefault();
+                return false;
+            }
+        }
+    });
+    
+    // Disable text selection during quiz on mobile
+    document.addEventListener('selectstart', function(e) {
+        if (quizActive && window.innerWidth <= 768) {
+            e.preventDefault();
+            return false;
+        }
+    });
+    
+    // Helper function to get CSRF token
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    
+    // Warn before leaving page during quiz
+    window.addEventListener('beforeunload', function(e) {
+        if (quizActive && !quizPaused) {
+            // Save quiz state before potential refresh
+            saveQuizState();
+            e.preventDefault();
+            e.returnValue = 'You are currently taking a quiz. Are you sure you want to leave?';
+            return e.returnValue;
+        }
+    });
+    
+    // ========================================
+    // QUIZ STATE PERSISTENCE - SURVIVE PAGE REFRESH
+    // ========================================
+    
+    const QUIZ_STATE_KEY = 'quiz_state_{{ student.id }}';
+    
+    // Save quiz state to localStorage
+    function saveQuizState() {
+        if (!quizActive) return;
+        
+        const state = {
+            active: quizActive,
+            violationCount: violationCount,
+            violationSessionKey: violationSessionKey,
+            timestamp: Date.now(),
+            // Additional state from the game (will be populated by dino_game.js)
+            gameScreen: document.getElementById('dino-game-screen')?.classList.contains('active'),
+            reviewScreen: document.getElementById('dino-review-screen')?.classList.contains('active'),
+        };
+        
+        try {
+            localStorage.setItem(QUIZ_STATE_KEY, JSON.stringify(state));
+            console.log('Quiz state saved:', state);
+        } catch (err) {
+            console.error('Failed to save quiz state:', err);
+        }
+    }
+    
+    // Restore quiz state from localStorage
+    function restoreQuizState() {
+        try {
+            const savedState = localStorage.getItem(QUIZ_STATE_KEY);
+            if (!savedState) return null;
+            
+            const state = JSON.parse(savedState);
+            
+            // Check if state is recent (within last 2 hours)
+            const twoHours = 2 * 60 * 60 * 1000;
+            if (Date.now() - state.timestamp > twoHours) {
+                console.log('Quiz state expired, clearing...');
+                clearQuizState();
+                return null;
+            }
+            
+            console.log('Quiz state restored:', state);
+            
+            // Restore violation session key first
+            if (state.violationSessionKey) {
+                violationSessionKey = state.violationSessionKey;
+                
+                // Fetch the actual violation count from server to ensure accuracy
+                fetch('/api/dino-game/get-violations/?session_key=' + encodeURIComponent(violationSessionKey))
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            violationCount = data.violation_count;
+                            document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
+                            console.log('Violation count synced from server:', violationCount);
+                        } else {
+                            // Fallback to localStorage value
+                            if (state.violationCount) {
+                                violationCount = state.violationCount;
+                                document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
+                            }
+                        }
+                    })
+                    .catch(err => {
+                        console.error('Failed to fetch violation count from server:', err);
+                        // Fallback to localStorage value
+                        if (state.violationCount) {
+                            violationCount = state.violationCount;
+                            document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
+                        }
+                    });
+            } else if (state.violationCount) {
+                // No session key but we have a count from localStorage
+                violationCount = state.violationCount;
+                document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
+            }
+            
+            return state;
+        } catch (err) {
+            console.error('Failed to restore quiz state:', err);
+            return null;
+        }
+    }
+    
+    // Clear quiz state from localStorage
+    function clearQuizState() {
+        try {
+            localStorage.removeItem(QUIZ_STATE_KEY);
+            console.log('Quiz state cleared');
+        } catch (err) {
+            console.error('Failed to clear quiz state:', err);
+        }
+    }
+    
+    // Save state periodically during quiz
+    setInterval(function() {
+        if (quizActive && !quizPaused) {
+            saveQuizState();
+        }
+    }, 5000); // Save every 5 seconds
+    
+    // Clear state when quiz is completed
+    window.addEventListener('quizCompleted', function() {
+        clearQuizState();
+    });
+    
+    // Expose functions globally for use in dino_game.js
+    window.saveQuizState = saveQuizState;
+    window.restoreQuizState = restoreQuizState;
+    window.clearQuizState = clearQuizState;
+    
+    // Add CSS animations for notifications
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes slideDown {
+            from {
+                transform: translateX(-50%) translateY(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(-50%) translateY(0);
+                opacity: 1;
+            }
+        }
+        @keyframes slideUp {
+            from {
+                transform: translateX(-50%) translateY(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(-50%) translateY(-100%);
+                opacity: 0;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+</script>
+{% endblock %}
+

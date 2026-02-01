@@ -1,0 +1,1139 @@
+{% extends 'attendance/base.html' %}
+{% load email_filters %}
+
+{% block title %}{% if form.instance.pk %}Edit Question{% else %}Add New Question{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    :root {
+        --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        --success-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        --hover-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+        --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        min-height: 100vh;
+    }
+
+    .page-header {
+        background: white;
+        padding: 2rem;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        animation: fadeInDown 0.6s ease-out;
+    }
+
+    .page-header h2 {
+        margin: 0;
+        font-weight: 700;
+        background: var(--primary-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .context-banner {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 1.5rem 2rem;
+        border-radius: 12px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        animation: fadeIn 0.8s ease-out;
+    }
+
+    .context-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .context-item i {
+        font-size: 1.5rem;
+        opacity: 0.9;
+    }
+
+    .question-form-card {
+        background: white;
+        border: none;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        overflow: hidden;
+        transition: var(--transition);
+        animation: fadeInUp 0.6s ease-out;
+    }
+
+    .question-form-card:hover {
+        box-shadow: var(--hover-shadow);
+        transform: translateY(-2px);
+    }
+
+    .question-card-header {
+        background: var(--primary-gradient);
+        color: white;
+        padding: 1.25rem 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border: none;
+    }
+
+    .question-card-header h5 {
+        margin: 0;
+        font-weight: 600;
+        font-size: 1.1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .question-card-body {
+        padding: 2rem;
+    }
+
+    .form-section {
+        margin-bottom: 2.5rem;
+        padding-bottom: 2rem;
+        border-bottom: 2px solid #f0f0f0;
+    }
+
+    .form-section:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+    }
+
+    .section-header {
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .section-header h5 {
+        margin: 0;
+        font-weight: 600;
+        color: #333;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .section-header i {
+        font-size: 1.3rem;
+        color: #667eea;
+    }
+
+    .form-label {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .form-control, .form-select {
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        transition: var(--transition);
+        font-size: 0.95rem;
+    }
+
+    .form-control:focus, .form-select:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.15);
+    }
+
+    .option-badge {
+        padding: 0.35rem 0.75rem;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 0.9rem;
+    }
+
+    .option-badge-a { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+    .option-badge-b { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; }
+    .option-badge-c { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; }
+    .option-badge-d { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); color: white; }
+
+    .btn {
+        border-radius: 8px;
+        padding: 0.65rem 1.5rem;
+        font-weight: 600;
+        transition: var(--transition);
+        border: none;
+    }
+
+    .btn-primary {
+        background: var(--primary-gradient);
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-success {
+        background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+    }
+
+    .btn-success:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(67, 233, 123, 0.3);
+    }
+
+    .btn-add-question {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        color: white;
+        padding: 1rem 2.5rem;
+        font-size: 1.1rem;
+        border-radius: 50px;
+        transition: var(--transition);
+    }
+
+    .btn-add-question:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow: 0 10px 30px rgba(240, 147, 251, 0.4);
+    }
+
+    .action-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        padding: 2rem;
+        margin-top: 2rem;
+    }
+
+    .help-card {
+        background: linear-gradient(135deg, #e0f7fa 0%, #e1f5fe 100%);
+        border: 2px solid #4fc3f7;
+        border-radius: 15px;
+        padding: 2rem;
+        margin-top: 2rem;
+    }
+
+    .help-card-header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1.5rem;
+        font-weight: 600;
+        color: #0277bd;
+        font-size: 1.1rem;
+    }
+
+    .help-card ul {
+        margin: 0;
+        padding-left: 1.5rem;
+    }
+
+    .help-card li {
+        margin-bottom: 0.75rem;
+        color: #01579b;
+    }
+
+    .remove-btn {
+        background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+        color: white;
+        border: none;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+        transition: var(--transition);
+    }
+
+    .remove-btn:hover {
+        transform: scale(1.05);
+        box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3);
+    }
+
+    .question-counter {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 0.5rem 1.25rem;
+        border-radius: 50px;
+        font-weight: 600;
+        animation: pulse 2s infinite;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes fadeInDown {
+        from {
+            opacity: 0;
+            transform: translateY(-20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes fadeInUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+    }
+
+    .form-text {
+        color: #666;
+        font-size: 0.875rem;
+        margin-top: 0.5rem;
+        display: block;
+    }
+
+    .alert {
+        border-radius: 10px;
+        border: none;
+        padding: 1rem 1.5rem;
+    }
+
+    .existing-questions-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        overflow: hidden;
+    }
+
+    .existing-questions-header {
+        background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        color: white;
+        padding: 1.25rem 1.5rem;
+    }
+
+    .list-group-item {
+        border: none;
+        border-bottom: 1px solid #f0f0f0;
+        padding: 1.25rem 1.5rem;
+        transition: var(--transition);
+    }
+
+    .list-group-item:hover {
+        background: #f8f9fa;
+        transform: translateX(5px);
+    }
+
+    .badge {
+        border-radius: 6px;
+        padding: 0.35rem 0.75rem;
+        font-weight: 600;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <i class="bi bi-patch-question-fill fs-2" style="color: #667eea;"></i>
+                <div>
+                    <h2 class="mb-1">
+                        {% if form.instance.pk %}Edit Question{% else %}Create New Questions{% endif %}
+                    </h2>
+                    {% if subject %}
+                        <p class="text-muted mb-0">Building questions for {{ subject.code }}</p>
+                    {% endif %}
+                </div>
+                <span class="question-counter" id="questionCounter" style="display: none;">
+                    <i class="bi bi-check2-circle me-1"></i> 1 Question
+                </span>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{% url 'question_setup' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-left me-1"></i> Change Subject
+                </a>
+                <a href="{% url 'question_list' %}{% if subject %}?subject={{ subject.id }}{% endif %}" class="btn btn-secondary">
+                    <i class="bi bi-list me-1"></i> View All
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Context Banner -->
+    <div class="context-banner">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <div class="context-item">
+                    <i class="bi bi-book-fill"></i>
+                    <div>
+                        <small class="d-block opacity-75">Subject</small>
+                        <strong class="fs-5">{{ subject.code }} - {{ subject.name }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="context-item">
+                    <i class="bi bi-folder2-open"></i>
+                    <div>
+                        <small class="d-block opacity-75">Folder</small>
+                        <strong class="fs-5">{% if folder %}{{ folder.name }}{% else %}General Questions{% endif %}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-11 col-xl-10 mx-auto">
+            <div id="questionsContainer">
+            <div class="question-form-card" data-question-index="0">
+                <div class="question-card-header">
+                    <h5><i class="bi bi-patch-question-fill"></i> Question #1</h5>
+                    <button type="button" class="btn remove-btn remove-question-btn" style="display: none;">
+                        <i class="bi bi-trash me-1"></i> Remove
+                    </button>
+                </div>
+                <div class="question-card-body">
+                    <form method="POST" id="questionForm" class="question-form-instance">
+                        {% csrf_token %}
+                        
+                        {% if form.errors %}
+                        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                            <strong><i class="bi bi-exclamation-triangle"></i> Please correct the following errors:</strong>
+                            <ul class="mb-0 mt-2">
+                                {% for field, errors in form.errors.items %}
+                                    {% for error in errors %}
+                                        <li>{% if field != '__all__' %}<strong>{{ form|get_field_label:field }}:</strong> {% endif %}{{ error }}</li>
+                                    {% endfor %}
+                                {% endfor %}
+                            </ul>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                        {% endif %}
+
+                        <!-- Question Type & Text Section -->
+                        <div class="form-section">
+                            <div class="section-header">
+                                <i class="bi bi-pencil-square"></i>
+                                <h5>Question Details</h5>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-4">
+                                    <label for="{{ form.question_type.id_for_label }}" class="form-label">
+                                        <i class="bi bi-filter-circle"></i>
+                                        {{ form.question_type.label }} 
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.question_type }}
+                                    <small class="form-text">Select the type that best fits your question</small>
+                                </div>
+
+                                <div class="col-12 mb-3">
+                                    <label for="{{ form.question_text.id_for_label }}" class="form-label">
+                                        <i class="bi bi-chat-square-text"></i>
+                                        {{ form.question_text.label }} 
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.question_text }}
+                                    <small class="form-text">Write a clear and concise question for students</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Answer Options Section -->
+                        <div class="form-section">
+                            <div class="section-header">
+                                <i class="bi bi-list-check"></i>
+                                <h5>Answer Choices</h5>
+                            </div>
+                            <small class="text-muted d-block mb-3 options-help-text">Options A and B are required. C and D are optional for more variety.</small>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3 option-a-container">
+                                    <label for="{{ form.option_a.id_for_label }}" class="form-label">
+                                        <span class="option-badge option-badge-a">A</span>
+                                        <span class="option-a-label">First Option</span>
+                                        <span class="text-danger option-a-required">*</span>
+                                    </label>
+                                    <div class="option-input-wrapper">
+                                        {{ form.option_a }}
+                                        <textarea class="form-control option-textarea d-none" rows="3" placeholder="Option A (Required)"></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6 mb-3 option-b-container">
+                                    <label for="{{ form.option_b.id_for_label }}" class="form-label">
+                                        <span class="option-badge option-badge-b">B</span>
+                                        <span class="option-b-label">Second Option</span>
+                                        <span class="text-danger option-b-required">*</span>
+                                    </label>
+                                    <div class="option-input-wrapper">
+                                        {{ form.option_b }}
+                                        <textarea class="form-control option-textarea d-none" rows="3" placeholder="Option B (Required)"></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6 mb-3 option-c-container">
+                                    <label for="{{ form.option_c.id_for_label }}" class="form-label">
+                                        <span class="option-badge option-badge-c">C</span>
+                                        <span class="option-c-label">Third Option</span>
+                                        <span class="text-danger d-none option-c-required">*</span>
+                                    </label>
+                                    <div class="option-input-wrapper">
+                                        {{ form.option_c }}
+                                        <textarea class="form-control option-textarea d-none" rows="3" placeholder="Option C (Optional)"></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6 mb-3 option-d-container">
+                                    <label for="{{ form.option_d.id_for_label }}" class="form-label">
+                                        <span class="option-badge option-badge-d">D</span>
+                                        <span class="option-d-label">Fourth Option</span>
+                                        <span class="text-danger d-none option-d-required">*</span>
+                                    </label>
+                                    <div class="option-input-wrapper">
+                                        {{ form.option_d }}
+                                        <textarea class="form-control option-textarea d-none" rows="3" placeholder="Option D (Optional)"></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="col-12 mb-3">
+                                    <label for="{{ form.correct_answer.id_for_label }}" class="form-label">
+                                        <i class="bi bi-check-circle-fill text-success"></i>
+                                        {{ form.correct_answer.label }} 
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.correct_answer }}
+                                    <small class="form-text">Mark which option is the correct answer</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Additional Information Section -->
+                        <div class="form-section">
+                            <div class="section-header">
+                                <i class="bi bi-lightbulb-fill"></i>
+                                <h5>Learning Enhancement</h5>
+                            </div>
+                            <small class="text-muted d-block mb-3">Add context to help students learn from their answers</small>
+
+                            <div class="row">
+                                <div class="col-12 mb-4">
+                                    <label for="{{ form.explanation.id_for_label }}" class="form-label">
+                                        <i class="bi bi-file-text"></i>
+                                        {{ form.explanation.label }}
+                                        <span class="badge bg-secondary ms-2">Optional</span>
+                                    </label>
+                                    {{ form.explanation }}
+                                    <small class="form-text">Shown after answering to reinforce learning</small>
+                                </div>
+
+                                <div class="col-12">
+                                    <div class="form-check form-switch">
+                                        {{ form.is_active }}
+                                        <label class="form-check-label fw-bold" for="{{ form.is_active.id_for_label }}">
+                                            <i class="bi bi-toggle-on text-success"></i>
+                                            {{ form.is_active.label }}
+                                        </label>
+                                        <br>
+                                        <small class="text-muted ms-4">Active questions appear in the Dinosaur Game</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </form>
+                </div>
+            </div>
+            </div>
+
+            <!-- Add More Question Button -->
+            <div class="text-center mb-4" id="addQuestionBtnContainer">
+                <button type="button" class="btn btn-add-question" id="addQuestionBtn">
+                    <i class="bi bi-plus-circle me-2"></i> Add Another Question
+                </button>
+            </div>
+
+            <!-- Existing Questions Display -->
+            <div class="existing-questions-card" id="existingQuestionsCard">
+                <div class="existing-questions-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="bi bi-collection me-2"></i> 
+                            Existing Questions in This {{ folder|yesno:"Folder,Subject" }}
+                        </h5>
+                        <span class="badge bg-light text-dark fs-6" id="questionCount">0</span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div id="questionsLoadingState" class="p-5 text-center text-muted">
+                        <div class="spinner-border mb-3" role="status" style="color: #667eea;">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mb-0">Loading questions...</p>
+                    </div>
+                    <div id="questionsEmptyState" class="p-5 text-center text-muted" style="display: none;">
+                        <i class="bi bi-inbox fs-1 d-block mb-3" style="color: #ccc;"></i>
+                        <p class="fw-bold mb-1">No questions found yet</p>
+                        <small>Start creating questions for this selection!</small>
+                    </div>
+                    <div id="questionsList" style="display: none;">
+                        <div class="list-group list-group-flush" id="questionsContainer2">
+                            <!-- Questions will be loaded here via JavaScript -->
+                        </div>
+                        <div class="p-3 bg-light text-center" id="questionsViewAll" style="display: none;">
+                            <small class="text-muted">Showing latest 50 questions. <a href="{% url 'question_list' %}{% if subject %}?subject={{ subject.id }}{% endif %}">View all</a></small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Card -->
+            <div class="action-card">
+                <div class="d-flex gap-3 justify-content-between align-items-center flex-wrap">
+                    <a href="{% url 'question_setup' %}" class="btn btn-outline-secondary btn-lg">
+                        <i class="bi bi-arrow-left-circle me-2"></i> Change Subject/Folder
+                    </a>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{% url 'question_list' %}{% if subject %}?subject={{ subject.id }}{% endif %}" class="btn btn-secondary btn-lg">
+                            <i class="bi bi-x-circle me-2"></i> Cancel
+                        </a>
+                        <button type="button" class="btn btn-success btn-lg" id="submitAndAddMoreBtn">
+                            <i class="bi bi-plus-circle me-2"></i> Save & Add More
+                        </button>
+                        <button type="button" class="btn btn-primary btn-lg" id="submitAllBtn">
+                            <i class="bi bi-check-circle me-2"></i> Save & Finish
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Help Card -->
+            <div class="help-card">
+                <div class="help-card-header">
+                    <i class="bi bi-lightbulb-fill fs-4"></i>
+                    <span>Tips for Creating Effective Questions</span>
+                </div>
+                <ul>
+                    <li><strong>Be Clear & Concise:</strong> Write questions that are easy to understand without ambiguity</li>
+                    <li><strong>Focus on Learning:</strong> Test knowledge and understanding, not trick questions</li>
+                    <li><strong>Add Explanations:</strong> Help students learn by explaining why the answer is correct</li>
+                    <li><strong>Balanced Difficulty:</strong> Match the difficulty level to your students' capabilities</li>
+                    <li><strong>Consistent Format:</strong> Ensure all options are grammatically parallel and plausible</li>
+                    <li><strong>Preview First:</strong> Test your questions before activating them for students</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Multi-Question Management System
+let questionCount = 1;
+const questionsContainer = document.getElementById('questionsContainer');
+const addQuestionBtn = document.getElementById('addQuestionBtn');
+const submitAllBtn = document.getElementById('submitAllBtn');
+const questionCounter = document.getElementById('questionCounter');
+
+// Show counter if editing mode
+{% if not form.instance.pk %}
+questionCounter.style.display = 'inline-block';
+{% endif %}
+
+// Function to update question numbers and counter
+function updateQuestionNumbers() {
+    const cards = document.querySelectorAll('.question-form-card');
+    questionCount = cards.length;
+    
+    cards.forEach((card, index) => {
+        card.querySelector('.question-card-header h5').innerHTML = `<i class=\"bi bi-patch-question-fill\"></i> Question #${index + 1}`;
+        card.dataset.questionIndex = index;
+    });
+    
+    // Update counter badge
+    questionCounter.innerHTML = `<i class=\"bi bi-check2-circle me-1\"></i> ${questionCount} Question${questionCount > 1 ? 's' : ''}`;
+    
+    // Show/hide remove buttons (don't show if only 1 question)
+    const removeButtons = document.querySelectorAll('.remove-question-btn');
+    removeButtons.forEach(btn => {
+        btn.style.display = questionCount > 1 ? 'inline-block' : 'none';
+    });
+}
+
+// Function to clone a question form
+function addNewQuestion() {
+    // Get the last card to copy its values
+    const allCards = document.querySelectorAll('.question-form-card');
+    const lastCard = allCards[allCards.length - 1];
+    const newCard = lastCard.cloneNode(true);
+    const newIndex = questionCount;
+    
+    // Update card attributes
+    newCard.dataset.questionIndex = newIndex;
+    
+    // Keep the values from the last question - users can modify them
+    // Only clear the question text and explanation to encourage unique questions
+    const questionText = newCard.querySelector('textarea[name^="question_text"]');
+    const explanation = newCard.querySelector('textarea[name^="explanation"]');
+    
+    if (questionText) {
+        questionText.value = '';
+        questionText.placeholder = 'Enter the question text...';
+    }
+    
+    if (explanation) {
+        explanation.value = '';
+    }
+    
+    // Keep: Subject, Folder, Question Type, Options A-D, Correct Answer, is_active
+    // This makes it easy to create multiple similar questions
+    
+    // Update IDs and names to be unique
+    const allFields = newCard.querySelectorAll('[id], [name], [for]');
+    allFields.forEach(field => {
+        if (field.id && field.id !== 'questionForm') {
+            // Remove any existing suffix and add new one
+            const baseId = field.id.replace(/_\d+$/, '');
+            field.id = baseId + '_' + newIndex;
+        }
+        if (field.name && !field.name.includes('csrfmiddlewaretoken')) {
+            // Remove any existing suffix and add new one
+            const baseName = field.name.replace(/_\d+$/, '');
+            field.name = baseName + '_' + newIndex;
+        }
+        if (field.hasAttribute('for')) {
+            // Remove any existing suffix and add new one
+            const baseFor = field.getAttribute('for').replace(/_\d+$/, '');
+            field.setAttribute('for', baseFor + '_' + newIndex);
+        }
+    });
+    
+    // Add remove button functionality
+    const removeBtn = newCard.querySelector('.remove-question-btn');
+    removeBtn.addEventListener('click', function() {
+        if (questionCount > 1) {
+            newCard.remove();
+            updateQuestionNumbers();
+        }
+    });
+    
+    // Append the new card
+    questionsContainer.appendChild(newCard);
+    questionCount++;
+    updateQuestionNumbers();
+    
+    // Re-initialize event listeners for the new card
+    initializeQuestionTypeHandlers(newCard);
+    
+    // Scroll to the new question
+    newCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Function to initialize question type handlers for a specific card
+function initializeQuestionTypeHandlers(card) {
+    const questionTypeSelect = card.querySelector('select[name^=\"question_type\"]');
+    const correctAnswerSelect = card.querySelector('select[name^=\"correct_answer\"]');
+    const optionA = card.querySelector('input[name^=\"option_a\"]');
+    const optionB = card.querySelector('input[name^=\"option_b\"]');
+    const optionC = card.querySelector('input[name^=\"option_c\"]');
+    const optionD = card.querySelector('input[name^=\"option_d\"]');
+    
+    if (!questionTypeSelect) {
+        console.error('Question type select not found in card');
+        return;
+    }
+    
+    function updateFormByQuestionType() {
+        const questionType = questionTypeSelect.value;
+        const optionCContainer = card.querySelector('.option-c-container');
+        const optionDContainer = card.querySelector('.option-d-container');
+        const optionsHelpText = card.querySelector('.options-help-text');
+        
+        // Get all option input wrappers
+        const optionWrappers = card.querySelectorAll('.option-input-wrapper');
+        
+        if (questionType === 'application') {
+            // Switch to textarea for Application questions
+            optionWrappers.forEach((wrapper, index) => {
+                const textInput = wrapper.querySelector('input[type="text"]');
+                const textArea = wrapper.querySelector('.option-textarea');
+                
+                if (textInput && textArea) {
+                    // Transfer value from input to textarea
+                    textArea.value = textInput.value;
+                    textArea.name = textInput.name;
+                    textArea.id = textInput.id;
+                    textArea.required = textInput.required;
+                    
+                    // Hide input, show textarea
+                    textInput.classList.add('d-none');
+                    textArea.classList.remove('d-none');
+                }
+            });
+            
+            if (optionCContainer) optionCContainer.style.display = '';
+            if (optionDContainer) optionDContainer.style.display = '';
+            
+            if (optionsHelpText) {
+                optionsHelpText.textContent = 'Application questions use detailed answer options. Provide clear, real-world scenarios.';
+            }
+            
+            if (correctAnswerSelect) {
+                Array.from(correctAnswerSelect.options).forEach(option => {
+                    option.disabled = false;
+                    option.style.display = '';
+                });
+            }
+        } else if (questionType === 'true_false') {
+            // Switch back to input for True/False questions
+            optionWrappers.forEach((wrapper) => {
+                const textInput = wrapper.querySelector('input[type="text"]');
+                const textArea = wrapper.querySelector('.option-textarea');
+                
+                if (textInput && textArea) {
+                    // Transfer value from textarea to input if needed
+                    if (textArea.value && !textInput.classList.contains('d-none')) {
+                        textInput.value = textArea.value;
+                    }
+                    
+                    // Show input, hide textarea
+                    textInput.classList.remove('d-none');
+                    textArea.classList.add('d-none');
+                }
+            });
+            
+            optionA.value = 'True';
+            optionB.value = 'False';
+            optionA.placeholder = 'True';
+            optionB.placeholder = 'False';
+            
+            if (optionCContainer) optionCContainer.style.display = 'none';
+            if (optionDContainer) optionDContainer.style.display = 'none';
+            if (optionC) optionC.value = '';
+            if (optionD) optionD.value = '';
+            
+            if (optionsHelpText) {
+                optionsHelpText.textContent = 'True/False question: Options A (True) and B (False) are automatically set';
+            }
+            
+            // Update correct answer options
+            if (correctAnswerSelect) {
+                Array.from(correctAnswerSelect.options).forEach(option => {
+                    if (option.value === 'C' || option.value === 'D') {
+                        option.disabled = true;
+                        option.style.display = 'none';
+                    } else {
+                        option.disabled = false;
+                        option.style.display = '';
+                    }
+                });
+                
+                if (correctAnswerSelect.value === 'C' || correctAnswerSelect.value === 'D') {
+                    correctAnswerSelect.value = 'A';
+                }
+            }
+        } else {
+            // Switch back to input for other question types
+            optionWrappers.forEach((wrapper) => {
+                const textInput = wrapper.querySelector('input[type="text"]');
+                const textArea = wrapper.querySelector('.option-textarea');
+                
+                if (textInput && textArea) {
+                    // Transfer value from textarea to input if textarea was active
+                    if (!textArea.classList.contains('d-none') && textArea.value) {
+                        textInput.value = textArea.value;
+                    }
+                    
+                    // Show input, hide textarea
+                    textInput.classList.remove('d-none');
+                    textArea.classList.add('d-none');
+                }
+            });
+            
+            optionA.placeholder = 'Option A (Required)';
+            optionB.placeholder = 'Option B (Required)';
+            if (optionC) optionC.placeholder = 'Option C (Optional)';
+            if (optionD) optionD.placeholder = 'Option D (Optional)';
+            
+            if (optionCContainer) optionCContainer.style.display = '';
+            if (optionDContainer) optionDContainer.style.display = '';
+            
+            if (optionsHelpText) {
+                optionsHelpText.textContent = 'Provide at least 2 options (A and B are required, C and D are optional)';
+            }
+            
+            if (correctAnswerSelect) {
+                Array.from(correctAnswerSelect.options).forEach(option => {
+                    option.disabled = false;
+                    option.style.display = '';
+                });
+            }
+        }
+    }
+    
+    questionTypeSelect.addEventListener('change', updateFormByQuestionType);
+    updateFormByQuestionType();
+}
+
+// Add question button handler
+{% if not form.instance.pk %}
+const submitAndAddMoreBtn = document.getElementById('submitAndAddMoreBtn');
+
+addQuestionBtn.addEventListener('click', addNewQuestion);
+
+// Function to submit questions
+function submitQuestions(addMore = false) {
+    const allCards = document.querySelectorAll('.question-form-card');
+    const questionsData = [];
+    let hasErrors = false;
+    
+    allCards.forEach((card, index) => {
+        const form = card.querySelector('.question-form-instance');
+        const formData = new FormData(form);
+        const questionData = {};
+        
+        // Convert FormData to object
+        for (let [key, value] of formData.entries()) {
+            // Remove index suffix if present
+            const cleanKey = key.replace(/_\d+$/, '');
+            questionData[cleanKey] = value;
+        }
+        
+        // Basic validation
+        const questionType = questionData.question_type;
+        const questionText = questionData.question_text ? questionData.question_text.trim() : '';
+        const optionA = questionData.option_a ? questionData.option_a.trim() : '';
+        const optionB = questionData.option_b ? questionData.option_b.trim() : '';
+        const correctAnswer = questionData.correct_answer;
+        
+        if (!questionText) {
+            alert(`Question #${index + 1}: Question text is required`);
+            hasErrors = true;
+            return;
+        }
+        
+        if (questionType !== 'true_false') {
+            if (!optionA || !optionB) {
+                alert(`Question #${index + 1}: Options A and B are required`);
+                hasErrors = true;
+                return;
+            }
+        }
+        
+        if (!correctAnswer) {
+            alert(`Question #${index + 1}: Please select the correct answer`);
+            hasErrors = true;
+            return;
+        }
+        
+        questionsData.push(questionData);
+    });
+    
+    if (hasErrors) return;
+    
+    // Create a hidden form to submit all questions
+    const submitForm = document.createElement('form');
+    submitForm.method = 'POST';
+    submitForm.action = window.location.href;
+    
+    // Add CSRF token
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = csrfToken;
+    submitForm.appendChild(csrfInput);
+    
+    // Add questions data as JSON
+    const questionsInput = document.createElement('input');
+    questionsInput.type = 'hidden';
+    questionsInput.name = 'questions_data';
+    questionsInput.value = JSON.stringify(questionsData);
+    submitForm.appendChild(questionsInput);
+    
+    // Add "add_more" flag if user wants to continue adding
+    if (addMore) {
+        const addMoreInput = document.createElement('input');
+        addMoreInput.type = 'hidden';
+        addMoreInput.name = 'add_more';
+        addMoreInput.value = '1';
+        submitForm.appendChild(addMoreInput);
+    }
+    
+    document.body.appendChild(submitForm);
+    submitForm.submit();
+}
+
+// Save & Add More button - stays on the page to add more questions
+submitAndAddMoreBtn.addEventListener('click', function() {
+    submitQuestions(true);
+});
+
+// Save & Finish button - saves and goes back to question list
+submitAllBtn.addEventListener('click', function() {
+    submitQuestions(false);
+});
+{% else %}
+// For edit mode, hide the add button and use normal form submission
+document.getElementById('addQuestionBtnContainer').style.display = 'none';
+submitAllBtn.addEventListener('click', function() {
+    document.querySelector('.question-form-instance').submit();
+});
+{% endif %}
+
+// Initialize the first question's handlers
+document.addEventListener('DOMContentLoaded', function() {
+    const firstCard = document.querySelector('.question-form-card');
+    if (firstCard) {
+        initializeQuestionTypeHandlers(firstCard);
+        
+        // Add remove button handler for first card
+        const removeBtn = firstCard.querySelector('.remove-question-btn');
+        if (removeBtn) {
+            removeBtn.addEventListener('click', function() {
+                if (questionCount > 1) {
+                    firstCard.remove();
+                    updateQuestionNumbers();
+                }
+            });
+        }
+    }
+    
+    updateQuestionNumbers();
+    
+    // Load existing questions for this subject/folder
+    loadExistingQuestions();
+});
+
+// Function to load existing questions
+function loadExistingQuestions() {
+    const existingQuestionsCard = document.getElementById('existingQuestionsCard');
+    const questionsContainer2 = document.getElementById('questionsContainer2');
+    const questionCount = document.getElementById('questionCount');
+    const questionsLoadingState = document.getElementById('questionsLoadingState');
+    const questionsEmptyState = document.getElementById('questionsEmptyState');
+    const questionsList = document.getElementById('questionsList');
+    const questionsViewAll = document.getElementById('questionsViewAll');
+    
+    // Get subject and folder IDs from template context
+    const subjectId = {{ subject.id|default:"null" }};
+    const folderId = {{ folder.id|default:"null" }};
+    
+    if (!subjectId) {
+        existingQuestionsCard.style.display = 'none';
+        return;
+    }
+    
+    // Show loading state
+    questionsLoadingState.style.display = 'block';
+    questionsEmptyState.style.display = 'none';
+    questionsList.style.display = 'none';
+    
+    // Fetch questions for the selected subject/folder
+    const url = `/api/questions/?subject=${subjectId}${folderId ? '&folder=' + folderId : ''}`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            questionsLoadingState.style.display = 'none';
+            
+            if (data.questions && data.questions.length > 0) {
+                questionsEmptyState.style.display = 'none';
+                questionsList.style.display = 'block';
+                questionCount.textContent = data.count;
+                
+                // Show "View All" message if there are more than 50 questions
+                if (data.count > 50) {
+                    questionsViewAll.style.display = 'block';
+                } else {
+                    questionsViewAll.style.display = 'none';
+                }
+                
+                // Build questions list HTML
+                let html = '';
+                data.questions.forEach((question, index) => {
+                    const statusBadge = question.is_active 
+                        ? '<span class="badge bg-success">Active</span>' 
+                        : '<span class="badge bg-secondary">Inactive</span>';
+                    
+                    html += `
+                        <div class="list-group-item">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <span class="badge bg-primary">#${question.id}</span>
+                                        <span class="badge bg-info">${question.question_type}</span>
+                                        ${statusBadge}
+                                    </div>
+                                    <p class="mb-1">${question.question_text}</p>
+                                    <small class="text-muted">
+                                        <i class="bi bi-person"></i> ${question.created_by} &nbsp;
+                                        <i class="bi bi-calendar"></i> ${question.created_at}
+                                    </small>
+                                </div>
+                                <div class="d-flex gap-2 ms-3">
+                                    <a href="/questions/${question.id}/edit/" class="btn btn-sm btn-outline-primary" title="Edit Question">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteQuestion(${question.id})" title="Delete Question">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                questionsContainer2.innerHTML = html;
+            } else {
+                questionsEmptyState.style.display = 'block';
+                questionsList.style.display = 'none';
+                questionCount.textContent = '0';
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching questions:', error);
+            questionsLoadingState.style.display = 'none';
+            questionsEmptyState.style.display = 'block';
+            questionsList.style.display = 'none';
+        });
+}
+
+// Function to confirm and delete a question
+function confirmDeleteQuestion(questionId) {
+    if (confirm('Are you sure you want to delete this question? This action cannot be undone.')) {
+        // Create a form to submit the delete request
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `/questions/${questionId}/delete/`;
+        
+        // Add CSRF token
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrfmiddlewaretoken';
+        csrfInput.value = csrfToken;
+        form.appendChild(csrfInput);
+        
+        // Submit the form
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+</script>
+{% endblock %}

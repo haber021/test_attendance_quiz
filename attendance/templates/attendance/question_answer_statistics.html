@@ -1,0 +1,584 @@
+{% extends 'attendance/base.html' %}
+{% load static %}
+
+{% block title %}Question Answer Statistics{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="bi bi-graph-up"></i> Question Answer Statistics</h2>
+                <a href="{% url 'student_features' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-left"></i> Back to Features
+                </a>
+            </div>
+
+            <!-- Overall Statistics Card -->
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="bi bi-bar-chart-fill"></i> Overall Performance</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row text-center">
+                                <div class="col-md-3">
+                                    <div class="p-3">
+                                        <h3 class="text-primary mb-1">{{ total_questions }}</h3>
+                                        <p class="text-muted mb-0">Total Questions</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="p-3">
+                                        <h3 class="text-success mb-1">{{ correct_answers }}</h3>
+                                        <p class="text-muted mb-0">Correct Answers</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="p-3">
+                                        <h3 class="text-danger mb-1">{{ wrong_answers }}</h3>
+                                        <p class="text-muted mb-0">Wrong Answers</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="p-3">
+                                        <h3 class="mb-1" style="color: {% if overall_rate >= 75 %}#10b981{% elif overall_rate >= 50 %}#f59e0b{% else %}#ef4444{% endif %};">
+                                            {{ overall_rate }}%
+                                        </h3>
+                                        <p class="text-muted mb-0">Overall Success Rate</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter by Subject -->
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-body">
+                            <form method="get" class="row g-3 align-items-end">
+                                <div class="col-md-5">
+                                    <label for="subject_id" class="form-label">Filter by Subject</label>
+                                    <select name="subject_id" id="subject_id" class="form-select">
+                                        <option value="">All Subjects</option>
+                                        {% for subject in all_subjects %}
+                                        <option value="{{ subject.id }}" {% if selected_subject and selected_subject.id == subject.id %}selected{% endif %}>
+                                            {{ subject.code }} - {{ subject.name }}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-5">
+                                    <label for="folder_id" class="form-label">Filter by Quiz/Exam</label>
+                                    <select name="folder_id" id="folder_id" class="form-select">
+                                        <option value="">All Quizzes/Exams</option>
+                                        {% for folder in all_folders %}
+                                        <option value="{{ folder.id }}" {% if selected_folder and selected_folder.id == folder.id %}selected{% endif %}>
+                                            {{ folder.subject.code }} - {{ folder.name }}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="bi bi-filter"></i> Apply Filter
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subject-wise Statistics -->
+            <div class="row">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header bg-success text-white">
+                            <h5 class="mb-0">
+                                <i class="bi bi-book"></i> 
+                                {% if selected_subject %}
+                                    {{ selected_subject.code }} - {{ selected_subject.name }} Statistics
+                                {% else %}
+                                    Subject-wise Performance (Highest to Lowest)
+                                {% endif %}
+                            </h5>
+                        </div>
+                        <div class="card-body p-0">
+                            {% if subject_stats %}
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Rank</th>
+                                            <th>Subject Code</th>
+                                            <th>Subject Name</th>
+                                            <th class="text-center">Total Questions</th>
+                                            <th class="text-center">Correct</th>
+                                            <th class="text-center">Wrong</th>
+                                            <th class="text-center">Success Rate</th>
+                                            <th class="text-center">Avg Time (s)</th>
+                                            <th class="text-center">Fastest (s)</th>
+                                            <th class="text-center">Performance</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for stat in subject_stats %}
+                                        <tr>
+                                            <td class="fw-bold">
+                                                {% if forloop.counter == 1 %}
+                                                    <i class="bi bi-trophy-fill text-warning"></i> #1
+                                                {% elif forloop.counter == 2 %}
+                                                    <i class="bi bi-trophy text-secondary"></i> #2
+                                                {% elif forloop.counter == 3 %}
+                                                    <i class="bi bi-trophy text-brown"></i> #3
+                                                {% else %}
+                                                    #{{ forloop.counter }}
+                                                {% endif %}
+                                            </td>
+                                            <td class="fw-bold">{{ stat.subject.code }}</td>
+                                            <td>{{ stat.subject.name }}</td>
+                                            <td class="text-center">{{ stat.total_questions }}</td>
+                                            <td class="text-center text-success fw-bold">{{ stat.correct_answers }}</td>
+                                            <td class="text-center text-danger fw-bold">{{ stat.wrong_answers }}</td>
+                                            <td class="text-center">
+                                                <span class="badge" style="background-color: {% if stat.answer_rate >= 75 %}#10b981{% elif stat.answer_rate >= 50 %}#f59e0b{% else %}#ef4444{% endif %}; font-size: 1rem;">
+                                                    {{ stat.answer_rate }}%
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge bg-info text-white" style="font-size: 0.9rem;">
+                                                    <i class="bi bi-clock"></i> {{ stat.avg_response_time }}s
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge bg-success text-white" style="font-size: 0.9rem;">
+                                                    <i class="bi bi-lightning-fill"></i> {{ stat.fastest_response_time }}s
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="progress" style="height: 20px;">
+                                                    <div class="progress-bar" 
+                                                         role="progressbar" 
+                                                         style="width: {{ stat.answer_rate }}%; background-color: {% if stat.answer_rate >= 75 %}#10b981{% elif stat.answer_rate >= 50 %}#f59e0b{% else %}#ef4444{% endif %};" 
+                                                         aria-valuenow="{{ stat.answer_rate }}" 
+                                                         aria-valuemin="0" 
+                                                         aria-valuemax="100">
+                                                        {{ stat.answer_rate }}%
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-center py-5">
+                                <i class="bi bi-inbox" style="font-size: 4rem; color: #cbd5e1;"></i>
+                                <p class="text-muted mt-3">No statistics available yet. Start playing the Dinosaur Game to see your performance!</p>
+                                <a href="{% url 'dino_game' %}" class="btn btn-primary mt-2">
+                                    <i class="bi bi-controller"></i> Play Dinosaur Game
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Indicators Legend -->
+            {% if subject_stats %}
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-body">
+                            <h6 class="mb-3"><i class="bi bi-info-circle"></i> Performance Indicators</h6>
+                            <div class="row text-center">
+                                <div class="col-md-4">
+                                    <div class="p-2">
+                                        <span class="badge" style="background-color: #10b981; font-size: 0.9rem;">75% - 100%</span>
+                                        <p class="text-muted mb-0 mt-2">Excellent Performance</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2">
+                                        <span class="badge" style="background-color: #f59e0b; font-size: 0.9rem;">50% - 74%</span>
+                                        <p class="text-muted mb-0 mt-2">Good Performance</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2">
+                                        <span class="badge" style="background-color: #ef4444; font-size: 0.9rem;">0% - 49%</span>
+                                        <p class="text-muted mb-0 mt-2">Needs Improvement</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Top 10 Highest Scores in Quizzes/Exams -->
+            {% if top_10_scores %}
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white;">
+                            <h5 class="mb-0">
+                                <i class="bi bi-award-fill"></i> Top 10 Highest Scores
+                                {% if selected_subject %}
+                                    - {{ selected_subject.code }}
+                                {% endif %}
+                                {% if selected_folder %}
+                                    - {{ selected_folder.name }}
+                                {% endif %}
+                            </h5>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 80px;">Rank</th>
+                                            <th>Student Name</th>
+                                            <th>Subject</th>
+                                            <th>Quiz/Exam</th>
+                                            <th class="text-center">Score</th>
+                                            <th class="text-center">Correct</th>
+                                            <th class="text-center">Total</th>
+                                            <th class="text-center">Percentage</th>
+                                            <th class="text-center">Attempts</th>
+                                            <th class="text-center">Last Attempt</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for entry in top_10_scores %}
+                                        <tr {% if entry.is_current_user %}class="table-warning"{% endif %}>
+                                            <td class="fw-bold">
+                                                {% if entry.rank == 1 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%); color: #000; font-size: 1.1rem; padding: 10px 14px;">
+                                                        <i class="bi bi-trophy-fill"></i> #1
+                                                    </span>
+                                                {% elif entry.rank == 2 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #c0c0c0 0%, #e8e8e8 100%); color: #000; font-size: 1.1rem; padding: 10px 14px;">
+                                                        <i class="bi bi-award-fill"></i> #2
+                                                    </span>
+                                                {% elif entry.rank == 3 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #cd7f32 0%, #d4a574 100%); color: #fff; font-size: 1.1rem; padding: 10px 14px;">
+                                                        <i class="bi bi-award-fill"></i> #3
+                                                    </span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary" style="font-size: 1rem; padding: 8px 12px;">
+                                                        #{{ entry.rank }}
+                                                    </span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <strong>{{ entry.student.name }}</strong>
+                                                {% if entry.is_current_user %}
+                                                    <span class="badge bg-warning text-dark ms-2">You</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-info text-white">{{ entry.subject.code }}</span>
+                                            </td>
+                                            <td>
+                                                {% if entry.folder %}
+                                                    {{ entry.folder.name }}
+                                                {% else %}
+                                                    <span class="text-muted">All Questions</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge bg-primary" style="font-size: 1.1rem; padding: 8px 14px;">
+                                                    <i class="bi bi-star-fill"></i> {{ entry.highest_score }}
+                                                </span>
+                                            </td>
+                                            <td class="text-center text-success fw-bold">{{ entry.correct_answers }}</td>
+                                            <td class="text-center">{{ entry.total_questions }}</td>
+                                            <td class="text-center">
+                                                <span class="badge" style="background-color: {% if entry.percentage >= 90 %}#10b981{% elif entry.percentage >= 80 %}#3b82f6{% elif entry.percentage >= 70 %}#f59e0b{% else %}#ef4444{% endif %}; font-size: 1rem;">
+                                                    {{ entry.percentage }}%
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge bg-secondary">{{ entry.attempt_count }}x</span>
+                                            </td>
+                                            <td class="text-center text-muted" style="font-size: 0.85rem;">
+                                                {{ entry.last_attempt|date:"M d, Y H:i" }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Fastest Students Leaderboard -->
+            {% if fastest_students %}
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
+                            <h5 class="mb-0">
+                                <i class="bi bi-trophy-fill"></i> Fastest Response Times Leaderboard
+                            </h5>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 80px;">Rank</th>
+                                            <th>Student Name</th>
+                                            <th class="text-center">Questions Answered</th>
+                                            <th class="text-center">Success Rate</th>
+                                            <th class="text-center">Avg Response Time</th>
+                                            <th class="text-center">Fastest Time</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for entry in fastest_students %}
+                                        <tr {% if entry.is_current_user %}class="table-primary"{% endif %}>
+                                            <td class="fw-bold">
+                                                {% if forloop.counter == 1 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%); color: #000; font-size: 1rem; padding: 8px 12px;">
+                                                        <i class="bi bi-trophy-fill"></i> #1
+                                                    </span>
+                                                {% elif forloop.counter == 2 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #c0c0c0 0%, #e8e8e8 100%); color: #000; font-size: 1rem; padding: 8px 12px;">
+                                                        <i class="bi bi-trophy"></i> #2
+                                                    </span>
+                                                {% elif forloop.counter == 3 %}
+                                                    <span class="badge" style="background: linear-gradient(135deg, #cd7f32 0%, #d4a574 100%); color: #fff; font-size: 1rem; padding: 8px 12px;">
+                                                        <i class="bi bi-trophy"></i> #3
+                                                    </span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary" style="font-size: 1rem; padding: 8px 12px;">
+                                                        #{{ forloop.counter }}
+                                                    </span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <strong>{{ entry.student.name }}</strong>
+                                                {% if entry.is_current_user %}
+                                                    <span class="badge bg-info ms-2">You</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-center">{{ entry.total_questions }}</td>
+                                            <td class="text-center">
+                                                <span class="badge" style="background-color: {% if entry.success_rate >= 75 %}#10b981{% elif entry.success_rate >= 50 %}#f59e0b{% else %}#ef4444{% endif %}; font-size: 0.9rem;">
+                                                    {{ entry.success_rate }}%
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge bg-info text-white" style="font-size: 0.9rem;">
+                                                    <i class="bi bi-clock"></i> {{ entry.avg_response_time }}s
+                                                </span>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="badge" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); font-size: 0.9rem;">
+                                                    <i class="bi bi-lightning-fill"></i> {{ entry.fastest_response_time }}s
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Quiz Violations Tracker -->
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white;">
+                            <h5 class="mb-0">
+                                <i class="bi bi-exclamation-triangle-fill"></i> Quiz Violations
+                                {% if selected_subject %}
+                                    - {{ selected_subject.code }}
+                                {% endif %}
+                                {% if selected_folder %}
+                                    - {{ selected_folder.name }}
+                                {% endif %}
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            {% if total_violations > 0 %}
+                                <!-- Violations Summary -->
+                                <div class="row mb-4">
+                                    <div class="col-md-12">
+                                        <div class="alert alert-warning d-flex align-items-center" role="alert">
+                                            <i class="bi bi-exclamation-triangle-fill me-2" style="font-size: 1.5rem;"></i>
+                                            <div>
+                                                <strong>Total Violations Recorded:</strong> {{ total_violations }}
+                                                <br>
+                                                <small class="text-muted">These violations were detected during your quiz/exam sessions. Please ensure you follow quiz rules to maintain academic integrity.</small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Violations by Type -->
+                                <div class="row mb-4">
+                                    <div class="col-md-12">
+                                        <h6 class="mb-3"><i class="bi bi-pie-chart-fill"></i> Violations by Type</h6>
+                                        <div class="row">
+                                            {% for vtype, data in violations_by_type.items %}
+                                            <div class="col-md-4 mb-3">
+                                                <div class="card border-danger">
+                                                    <div class="card-body text-center">
+                                                        <i class="bi 
+                                                            {% if 'Tab' in vtype %}bi-window-stack
+                                                            {% elif 'Blur' in vtype %}bi-eye-slash
+                                                            {% elif 'Copy' in vtype %}bi-clipboard-x
+                                                            {% elif 'Screenshot' in vtype %}bi-camera
+                                                            {% else %}bi-exclamation-circle
+                                                            {% endif %}
+                                                            text-danger" style="font-size: 2.5rem;">
+                                                        </i>
+                                                        <h4 class="mt-2 mb-1 text-danger">{{ data.count }}</h4>
+                                                        <p class="mb-1"><strong>{{ vtype }}</strong></p>
+                                                        <p class="text-muted mb-0" style="font-size: 0.85rem;">
+                                                            Total occurrences: {{ data.total_occurrences }}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Recent Violations Table -->
+                                <div class="row">
+                                    <div class="col-md-12">
+                                        <h6 class="mb-3"><i class="bi bi-clock-history"></i> Recent Violations</h6>
+                                        <div class="table-responsive">
+                                            <table class="table table-hover">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>#</th>
+                                                        <th>Date & Time</th>
+                                                        <th>Violation Type</th>
+                                                        <th>Subject</th>
+                                                        <th>Quiz/Exam</th>
+                                                        <th class="text-center">Count</th>
+                                                        <th>Severity</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {% for violation in recent_violations %}
+                                                    <tr>
+                                                        <td>{{ forloop.counter }}</td>
+                                                        <td>
+                                                            <small>{{ violation.timestamp|date:"M d, Y" }}</small><br>
+                                                            <small class="text-muted">{{ violation.timestamp|date:"h:i A" }}</small>
+                                                        </td>
+                                                        <td>
+                                                            <span class="badge bg-danger">
+                                                                <i class="bi 
+                                                                    {% if violation.violation_type == 'tab_switch' %}bi-window-stack
+                                                                    {% elif violation.violation_type == 'window_blur' %}bi-eye-slash
+                                                                    {% elif violation.violation_type == 'copy_paste' %}bi-clipboard-x
+                                                                    {% elif violation.violation_type == 'screenshot' %}bi-camera
+                                                                    {% else %}bi-exclamation-circle
+                                                                    {% endif %}">
+                                                                </i>
+                                                                {{ violation.get_violation_type_display }}
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            {% if violation.subject %}
+                                                                <span class="badge bg-info text-white">{{ violation.subject.code }}</span>
+                                                            {% else %}
+                                                                <span class="text-muted">-</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td>
+                                                            {% if violation.folder %}
+                                                                {{ violation.folder.name }}
+                                                            {% else %}
+                                                                <span class="text-muted">General Practice</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="text-center">
+                                                            <span class="badge 
+                                                                {% if violation.violation_count >= 5 %}bg-danger
+                                                                {% elif violation.violation_count >= 3 %}bg-warning text-dark
+                                                                {% else %}bg-secondary
+                                                                {% endif %}" style="font-size: 1rem;">
+                                                                {{ violation.violation_count }}
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            {% if violation.violation_count >= 5 %}
+                                                                <span class="badge bg-danger">
+                                                                    <i class="bi bi-exclamation-triangle-fill"></i> High
+                                                                </span>
+                                                            {% elif violation.violation_count >= 3 %}
+                                                                <span class="badge bg-warning text-dark">
+                                                                    <i class="bi bi-exclamation-circle"></i> Medium
+                                                                </span>
+                                                            {% else %}
+                                                                <span class="badge bg-info">
+                                                                    <i class="bi bi-info-circle"></i> Low
+                                                                </span>
+                                                            {% endif %}
+                                                        </td>
+                                                    </tr>
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Guidelines Notice -->
+                                <div class="row mt-4">
+                                    <div class="col-md-12">
+                                        <div class="alert alert-info" role="alert">
+                                            <h6 class="alert-heading">
+                                                <i class="bi bi-info-circle-fill"></i> Important Guidelines
+                                            </h6>
+                                            <hr>
+                                            <ul class="mb-0">
+                                                <li>Stay focused on the quiz tab to avoid tab switch violations</li>
+                                                <li>Do not minimize or switch away from the quiz window</li>
+                                                <li>Avoid copying text or taking screenshots during the quiz</li>
+                                                <li>Multiple violations may result in academic sanctions</li>
+                                                <li>Contact your instructor if you have technical issues during the quiz</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="text-center py-5">
+                                    <i class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></i>
+                                    <h5 class="mt-3 text-success">Excellent! No Violations Recorded</h5>
+                                    <p class="text-muted">You have maintained academic integrity during all your quiz sessions. Keep up the good work!</p>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

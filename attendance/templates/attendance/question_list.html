@@ -1,0 +1,513 @@
+{% extends 'attendance/base.html' %}
+
+{% block title %}Manage Questions{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-patch-question"></i> Manage Questions</h2>
+        <div>
+            <a href="{% url 'folder_list' %}" class="btn btn-success me-2">
+                <i class="bi bi-folder"></i> Manage Folders
+            </a>
+            {% if total_questions > 0 %}
+            <button type="button" class="btn btn-danger me-2" id="deleteAllBtn">
+                <i class="bi bi-trash"></i> Delete All Questions
+            </button>
+            {% endif %}
+            <a href="{% url 'question_setup' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Add New Question
+            </a>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <!-- Active Filters Banner -->
+            {% if selected_subject or selected_folder or current_filters.folder or current_filters.type or current_filters.difficulty or current_filters.status or current_filters.search %}
+            <div class="alert alert-info mb-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <i class="bi bi-funnel-fill"></i> <strong>Active Filters:</strong>
+                    {% if selected_subject %}
+                        <span class="badge bg-primary ms-2">Subject: {{ selected_subject.code }} - {{ selected_subject.name }}</span>
+                    {% endif %}
+                    {% if selected_folder %}
+                        <span class="badge bg-success ms-2">Folder: {{ selected_folder.name }}</span>
+                    {% elif current_filters.folder == 'none' %}
+                        <span class="badge bg-secondary ms-2">Folder: No Folder</span>
+                    {% endif %}
+                    {% if current_filters.type %}
+                        <span class="badge bg-info ms-2">Type: {{ current_filters.type }}</span>
+                    {% endif %}
+                    {% if current_filters.difficulty %}
+                        <span class="badge bg-warning ms-2">Difficulty: {{ current_filters.difficulty }}</span>
+                    {% endif %}
+                    {% if current_filters.status %}
+                        <span class="badge bg-secondary ms-2">Status: {{ current_filters.status }}</span>
+                    {% endif %}
+                    {% if current_filters.search %}
+                        <span class="badge bg-dark ms-2">Search: "{{ current_filters.search }}"</span>
+                    {% endif %}
+                </div>
+                <a href="{% url 'question_list' %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> Clear All
+                </a>
+            </div>
+            {% endif %}
+            
+            <form method="GET" id="filterForm">
+                <div class="row g-3">
+                    <div class="col-md-2">
+                        <label for="subject_filter" class="form-label">Subject</label>
+                        <select name="subject" id="subject_filter" class="form-select">
+                            <option value="">All Subjects</option>
+                            {% for subject in subjects %}
+                                <option value="{{ subject.id }}" 
+                                        {% if request.GET.subject == subject.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ subject.code }} - {{ subject.name }}
+                                    {% if subject.question_count > 0 %}
+                                        ({{ subject.question_count }} question{% if subject.question_count != 1 %}s{% endif %})
+                                    {% else %}
+                                        (No questions)
+                                    {% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="folder_filter" class="form-label">Folder</label>
+                        <select name="folder" id="folder_filter" class="form-select">
+                            <option value="">All Folders</option>
+                            {% if selected_subject %}
+                                <option value="none" {% if request.GET.folder == 'none' %}selected{% endif %}>No Folder</option>
+                                {% for folder in folders %}
+                                    <option value="{{ folder.id }}" {% if request.GET.folder == folder.id|stringformat:"s" %}selected{% endif %}>
+                                        {{ folder.name }} ({{ folder.question_count }})
+                                    </option>
+                                {% endfor %}
+                            {% else %}
+                                <option value="" disabled>Select a subject first</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="type_filter" class="form-label">Type</label>
+                        <select name="type" id="type_filter" class="form-select">
+                            <option value="">All Types</option>
+                            {% for type_choice in question_types %}
+                                <option value="{{ type_choice.0 }}" {% if request.GET.type == type_choice.0 %}selected{% endif %}>
+                                    {{ type_choice.1 }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="difficulty_filter" class="form-label">Difficulty</label>
+                        <select name="difficulty" id="difficulty_filter" class="form-select">
+                            <option value="">All Levels</option>
+                            {% for diff_choice in difficulty_levels %}
+                                <option value="{{ diff_choice.0 }}" {% if request.GET.difficulty == diff_choice.0 %}selected{% endif %}>
+                                    {{ diff_choice.1 }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="status_filter" class="form-label">Status</label>
+                        <select name="status" id="status_filter" class="form-select">
+                            <option value="">All</option>
+                            <option value="active" {% if request.GET.status == 'active' %}selected{% endif %}>Active</option>
+                            <option value="inactive" {% if request.GET.status == 'inactive' %}selected{% endif %}>Inactive</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="search" class="form-label">Search</label>
+                        <input type="text" name="search" id="search" class="form-control" 
+                               placeholder="Search..." value="{{ request.GET.search }}">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="bi bi-funnel"></i> Apply Filters
+                    </button>
+                    <a href="{% url 'question_list' %}" class="btn btn-sm btn-secondary">
+                        <i class="bi bi-x-circle"></i> Clear Filters
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Statistics -->
+    <div class="row mb-4">
+        <div class="col-md-2">
+            <div class="card card-stat bg-primary text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ total_questions }}</h3>
+                    <p class="mb-0">Total Questions</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card card-stat bg-success text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ active_questions }}</h3>
+                    <p class="mb-0">Active Questions</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card card-stat bg-warning text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ subjects_with_questions }}</h3>
+                    <p class="mb-0">Subjects w/ Q's</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card card-stat bg-info text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ questions.paginator.count }}</h3>
+                    <p class="mb-0">
+                        {% if current_filters.subject or current_filters.type or current_filters.difficulty or current_filters.status or current_filters.search %}
+                            Filtered Results
+                        {% else %}
+                            All Questions
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card card-stat bg-secondary text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ total_quiz_attempts|default:0 }}</h3>
+                    <p class="mb-0">Quiz Attempts</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card card-stat bg-dark text-white">
+                <div class="card-body">
+                    <h3 class="mb-0">{{ total_students_participated|default:0 }}</h3>
+                    <p class="mb-0">Students Played</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Questions Table -->
+    <div class="card">
+        <div class="card-body">
+            {% if questions %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th style="width: 25%">Question</th>
+                                <th style="width: 10%">Subject</th>
+                                <th style="width: 10%">Folder</th>
+                                <th style="width: 8%">Type</th>
+                                <th style="width: 7%">Difficulty</th>
+                                <th style="width: 10%" class="text-center">Quiz Stats</th>
+                                <th style="width: 5%" class="text-center">Opts</th>
+                                <th style="width: 7%" class="text-center">Status</th>
+                                <th style="width: 13%" class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for question in questions %}
+                            <tr>
+                                <td>
+                                    <div class="text-ellipsis" title="{{ question.question_text }}">
+                                        {{ question.question_text|truncatewords:15 }}
+                                    </div>
+                                    <small class="text-muted">
+                                        Correct: <span class="badge bg-success">{{ question.correct_answer }}</span>
+                                        {% if question.created_by %}
+                                        | By: {{ question.created_by.get_full_name|default:question.created_by.username }}
+                                        {% endif %}
+                                    </small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary">{{ question.subject.code }}</span>
+                                    <small class="d-block text-muted">{{ question.subject.name|truncatewords:2 }}</small>
+                                </td>
+                                <td>
+                                    {% if question.folder %}
+                                        <span class="badge bg-success">
+                                            <i class="bi bi-folder-fill"></i> {{ question.folder.name }}
+                                        </span>
+                                    {% else %}
+                                        <small class="text-muted">No folder</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-info">{{ question.get_question_type_display|truncatewords:2 }}</span>
+                                </td>
+                                <td>
+                                    {% if question.difficulty == 'easy' %}
+                                        <span class="badge bg-success">Easy</span>
+                                    {% elif question.difficulty == 'medium' %}
+                                        <span class="badge bg-warning">Medium</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Hard</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    {% if question.total_attempts > 0 %}
+                                        <div class="small">
+                                            <div>
+                                                <i class="bi bi-people-fill text-primary"></i> {{ question.unique_students }} 
+                                                <span class="text-muted">student{% if question.unique_students != 1 %}s{% endif %}</span>
+                                            </div>
+                                            <div>
+                                                <i class="bi bi-check-circle-fill text-success"></i> {{ question.correct_attempts }}
+                                                <i class="bi bi-x-circle-fill text-danger ms-1"></i> {{ question.wrong_attempts }}
+                                            </div>
+                                            <div class="mt-1">
+                                                <span class="badge {% if question.accuracy_percentage >= 70 %}bg-success{% elif question.accuracy_percentage >= 40 %}bg-warning{% else %}bg-danger{% endif %}">
+                                                    {{ question.accuracy_percentage }}% correct
+                                                </span>
+                                            </div>
+                                        </div>
+                                    {% else %}
+                                        <small class="text-muted">No attempts</small>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-secondary">
+                                        {% if question.option_d %}4{% elif question.option_c %}3{% else %}2{% endif %}
+                                    </span>
+                                </td>
+                                <td class="text-center">
+                                    {% if question.is_active %}
+                                        <span class="badge bg-success">
+                                            <i class="bi bi-check-circle"></i> Active
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">
+                                            <i class="bi bi-dash-circle"></i> Inactive
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        {% if question.total_attempts > 0 %}
+                                        <a href="{% url 'question_scores' question.pk %}" 
+                                           class="btn btn-sm btn-outline-success" 
+                                           title="View Student Scores">
+                                            <i class="bi bi-graph-up"></i>
+                                        </a>
+                                        {% endif %}
+                                        <a href="{% url 'question_edit' question.pk %}" 
+                                           class="btn btn-sm btn-outline-primary" 
+                                           title="Edit">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <a href="{% url 'question_delete' question.pk %}" 
+                                           class="btn btn-sm btn-outline-danger" 
+                                           title="Delete"
+                                           onclick="return confirm('Are you sure you want to delete this question?');">
+                                            <i class="bi bi-trash"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination -->
+                {% if questions.has_other_pages %}
+                <nav aria-label="Page navigation" class="mt-4">
+                    <ul class="pagination justify-content-center">
+                        {% if questions.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page=1{% if request.GET.subject %}&subject={{ request.GET.subject }}{% endif %}{% if request.GET.type %}&type={{ request.GET.type }}{% endif %}{% if request.GET.difficulty %}&difficulty={{ request.GET.difficulty }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}">
+                                    <i class="bi bi-chevron-double-left"></i>
+                                </a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ questions.previous_page_number }}{% if request.GET.subject %}&subject={{ request.GET.subject }}{% endif %}{% if request.GET.type %}&type={{ request.GET.type }}{% endif %}{% if request.GET.difficulty %}&difficulty={{ request.GET.difficulty }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}">
+                                    <i class="bi bi-chevron-left"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+
+                        <li class="page-item active">
+                            <span class="page-link">
+                                Page {{ questions.number }} of {{ questions.paginator.num_pages }}
+                            </span>
+                        </li>
+
+                        {% if questions.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ questions.next_page_number }}{% if request.GET.subject %}&subject={{ request.GET.subject }}{% endif %}{% if request.GET.type %}&type={{ request.GET.type }}{% endif %}{% if request.GET.difficulty %}&difficulty={{ request.GET.difficulty }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}">
+                                    <i class="bi bi-chevron-right"></i>
+                                </a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ questions.paginator.num_pages }}{% if request.GET.subject %}&subject={{ request.GET.subject }}{% endif %}{% if request.GET.type %}&type={{ request.GET.type }}{% endif %}{% if request.GET.difficulty %}&difficulty={{ request.GET.difficulty }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status }}{% endif %}{% if request.GET.search %}&search={{ request.GET.search }}{% endif %}">
+                                    <i class="bi bi-chevron-double-right"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-inbox display-1 text-muted"></i>
+                    <h4 class="mt-3 text-muted">No Questions Found</h4>
+                    <p class="text-muted">
+                        {% if selected_subject %}
+                            No questions found for <strong>{{ selected_subject.code }} - {{ selected_subject.name }}</strong>.
+                            {% if current_filters.type or current_filters.difficulty or current_filters.status %}
+                                <br>Try adjusting your other filters or create a new question for this subject.
+                            {% else %}
+                                <br>Start by creating your first question for this subject!
+                            {% endif %}
+                        {% elif request.GET.type or request.GET.difficulty or request.GET.status or request.GET.search %}
+                            No questions match your filters. Try adjusting your search criteria.
+                        {% else %}
+                            Start by creating your first question for the Dinosaur Game!
+                        {% endif %}
+                    </p>
+                    <a href="{% url 'question_setup' %}" class="btn btn-primary mt-3">
+                        <i class="bi bi-plus-circle"></i> 
+                        {% if selected_subject %}
+                            Create Question for {{ selected_subject.code }}
+                        {% else %}
+                            Create First Question
+                        {% endif %}
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-submit filter form when selections change
+    const filterSelects = document.querySelectorAll('#subject_filter, #type_filter, #difficulty_filter, #status_filter');
+    filterSelects.forEach(select => {
+        select.addEventListener('change', function() {
+            document.getElementById('filterForm').submit();
+        });
+    });
+
+    // Delete All Questions functionality
+    const deleteAllBtn = document.getElementById('deleteAllBtn');
+    if (deleteAllBtn) {
+        deleteAllBtn.addEventListener('click', function() {
+            // Get current filter values
+            const subjectFilter = document.getElementById('subject_filter').value;
+            const folderFilter = document.getElementById('folder_filter').value;
+            const typeFilter = document.getElementById('type_filter').value;
+            const difficultyFilter = document.getElementById('difficulty_filter').value;
+            const statusFilter = document.getElementById('status_filter').value;
+            
+            // Build confirmation message
+            let confirmMsg = 'Are you sure you want to delete ';
+            let hasFilters = false;
+            
+            if (subjectFilter || folderFilter || typeFilter || difficultyFilter || statusFilter) {
+                confirmMsg += 'all questions matching the current filters?\n\n';
+                confirmMsg += 'Active Filters:\n';
+                if (subjectFilter) {
+                    const subjectText = document.getElementById('subject_filter').options[document.getElementById('subject_filter').selectedIndex].text;
+                    confirmMsg += '- Subject: ' + subjectText + '\n';
+                    hasFilters = true;
+                }
+                if (folderFilter) {
+                    const folderText = folderFilter === 'none' ? 'No Folder' : document.getElementById('folder_filter').options[document.getElementById('folder_filter').selectedIndex].text;
+                    confirmMsg += '- Folder: ' + folderText + '\n';
+                    hasFilters = true;
+                }
+                if (typeFilter) {
+                    confirmMsg += '- Type: ' + typeFilter + '\n';
+                    hasFilters = true;
+                }
+                if (difficultyFilter) {
+                    confirmMsg += '- Difficulty: ' + difficultyFilter + '\n';
+                    hasFilters = true;
+                }
+                if (statusFilter) {
+                    confirmMsg += '- Status: ' + statusFilter + '\n';
+                    hasFilters = true;
+                }
+                confirmMsg += '\nThis action cannot be undone!';
+            } else {
+                confirmMsg += 'ALL questions in the system?\n\n';
+                confirmMsg += '⚠️ WARNING: This will delete EVERY question!\n';
+                confirmMsg += 'This action cannot be undone!';
+            }
+            
+            if (confirm(confirmMsg)) {
+                // Create and submit form
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '{% url "delete_all_questions" %}';
+                
+                // Add CSRF token
+                const csrfToken = document.createElement('input');
+                csrfToken.type = 'hidden';
+                csrfToken.name = 'csrfmiddlewaretoken';
+                csrfToken.value = '{{ csrf_token }}';
+                form.appendChild(csrfToken);
+                
+                // Add filter parameters
+                if (subjectFilter) {
+                    const subjectInput = document.createElement('input');
+                    subjectInput.type = 'hidden';
+                    subjectInput.name = 'subject';
+                    subjectInput.value = subjectFilter;
+                    form.appendChild(subjectInput);
+                }
+                
+                if (folderFilter) {
+                    const folderInput = document.createElement('input');
+                    folderInput.type = 'hidden';
+                    folderInput.name = 'folder';
+                    folderInput.value = folderFilter;
+                    form.appendChild(folderInput);
+                }
+                
+                if (typeFilter) {
+                    const typeInput = document.createElement('input');
+                    typeInput.type = 'hidden';
+                    typeInput.name = 'type';
+                    typeInput.value = typeFilter;
+                    form.appendChild(typeInput);
+                }
+                
+                if (difficultyFilter) {
+                    const diffInput = document.createElement('input');
+                    diffInput.type = 'hidden';
+                    diffInput.name = 'difficulty';
+                    diffInput.value = difficultyFilter;
+                    form.appendChild(diffInput);
+                }
+                
+                if (statusFilter) {
+                    const statusInput = document.createElement('input');
+                    statusInput.type = 'hidden';
+                    statusInput.name = 'status';
+                    statusInput.value = statusFilter;
+                    form.appendChild(statusInput);
+                }
+                
+                document.body.appendChild(form);
+                form.submit();
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

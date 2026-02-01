@@ -1,0 +1,13 @@
+[project]
+name = "repl-nix-workspace"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.11"
+dependencies = [
+    "django>=5.2.9",
+    "psycopg2-binary>=2.9.11",
+    "whitenoise>=6.0.0",
+    "gunicorn>=20.1.0",
+    "uvicorn[standard]>=0.20.0",
+    "reportlab>=4.0.0",
+]

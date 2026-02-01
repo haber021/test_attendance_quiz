@@ -1,0 +1,2431 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RFID Attendance System{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        /* Modern, user-friendly color scheme */
+        :root {
+            --primary-blue: #2563eb; /* Professional blue */
+            --primary-blue-dark: #1e40af; /* Darker blue for hover */
+            --primary-blue-light: #3b82f6; /* Lighter blue */
+            --nav-bg-adviser: #1e3a8a; /* Deep professional blue for adviser nav */
+            --nav-bg-student: #059669; /* Professional green for student nav */
+            --nav-bg-admin: #1f2937; /* Professional dark gray for admin nav */
+        }
+
+        body {
+            background-color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        /* Navigation bar improvements */
+        .navbar {
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .navbar-dark.bg-info {
+            background: linear-gradient(135deg, var(--nav-bg-adviser) 0%, #1e40af 100%) !important;
+        }
+
+        .navbar-dark.bg-success {
+            background: linear-gradient(135deg, var(--nav-bg-student) 0%, #047857 100%) !important;
+        }
+
+        .navbar-dark.bg-dark {
+            background: linear-gradient(135deg, var(--nav-bg-admin) 0%, #111827 100%) !important;
+        }
+
+        .navbar-brand {
+            font-weight: 600;
+            font-size: 1.25rem;
+            letter-spacing: -0.02em;
+        }
+
+        .nav-link {
+            font-weight: 500;
+            transition: all 0.2s ease;
+            border-radius: 6px;
+            margin: 0 2px;
+            padding: 8px 12px !important;
+        }
+
+        .nav-link:hover {
+            background-color: rgba(255,255,255,0.15);
+            transform: translateY(-1px);
+        }
+
+        .nav-link:active {
+            transform: translateY(0);
+        }
+
+        .dropdown-menu {
+            border: none;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+            border-radius: 8px;
+            margin-top: 8px;
+            padding: 8px;
+            background-color: #ffffff !important;
+            z-index: 1050;
+            min-width: 200px;
+        }
+
+        .dropdown-item {
+            border-radius: 6px;
+            padding: 10px 16px;
+            transition: all 0.2s ease;
+            margin: 2px 0;
+            color: #1f2937;
+            display: flex;
+            align-items: center;
+        }
+
+        .dropdown-item:hover {
+            background-color: #f3f4f6;
+            transform: translateX(4px);
+            color: #1f2937;
+        }
+
+        .dropdown-item:active {
+            background-color: #e5e7eb;
+            color: #1f2937;
+        }
+
+        .dropdown-item i {
+            margin-right: 8px;
+            width: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dropdown-divider {
+            margin: 4px 0;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        /* Profile picture in navigation */
+        .nav-link img.rounded-circle {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .nav-link:hover img.rounded-circle {
+            transform: scale(1.1);
+            box-shadow: 0 2px 8px rgba(255, 255, 255, 0.3);
+        }
+
+        .dropdown-menu .border-bottom {
+            background-color: #f8fafc;
+            border-radius: 8px 8px 0 0;
+        }
+
+        /* Card improvements */
+        .card-stat {
+            min-height: 120px;
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .card-stat:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+        }
+
+        /* Status colors - softer and more accessible */
+        .status-present { color: #10b981; font-weight: 500; }
+        .status-absent { color: #ef4444; font-weight: 500; }
+        .status-late { color: #f59e0b; font-weight: 500; }
+
+        /* Table improvements */
+        .table-responsive {
+            max-height: 600px;
+            overflow-y: auto;
+            overflow-x: auto;
+            border-radius: 8px;
+            background-color: #ffffff;
+            padding: 0.6rem;
+            border: 1px solid #e6eef8;
+            box-shadow: 0 2px 6px rgba(16,24,40,0.04);
+        }
+
+        .table {
+            border-radius: 8px;
+            overflow: hidden;
+            min-width: 800px; /* allow horizontal scroll on small screens */
+        }
+
+        .table th, .table td {
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+
+        /* Utility: truncate long text inside table cells */
+        .text-ellipsis {
+            max-width: 220px;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        @media (max-width: 992px) {
+            .table { min-width: unset; }
+            .table-responsive { max-height: none; }
+        }
+
+        .table thead {
+            background-color: #f8fafc;
+        }
+
+        .table-hover tbody tr {
+            transition: background-color 0.15s ease;
+        }
+
+        .table-hover tbody tr:hover {
+            background-color: #f1f5f9;
+        }
+
+        /* Badge improvements */
+        .badge {
+            padding: 6px 12px;
+            font-weight: 500;
+            border-radius: 6px;
+            font-size: 0.875rem;
+        }
+
+        /* Button improvements */
+        .btn {
+            border-radius: 8px;
+            font-weight: 500;
+            padding: 8px 16px;
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        /* Alert improvements */
+        .alert {
+            border: none;
+            border-radius: 8px;
+            border-left: 4px solid;
+        }
+
+        .alert-info {
+            background-color: #dbeafe;
+            border-left-color: #3b82f6;
+            color: #1e40af;
+        }
+
+        .alert-success {
+            background-color: #d1fae5;
+            border-left-color: #10b981;
+            color: #065f46;
+        }
+
+        .alert-warning {
+            background-color: #fef3c7;
+            border-left-color: #f59e0b;
+            color: #92400e;
+        }
+
+        .alert-danger {
+            background-color: #fee2e2;
+            border-left-color: #ef4444;
+            color: #991b1b;
+        }
+
+        /* Footer */
+        .footer-info {
+            font-size: 0.9em;
+            color: #6b7280;
+        }
+
+        /* Container improvements */
+        .container-fluid {
+            padding: 20px;
+        }
+
+        /* Override Bootstrap's bg-info for better colors */
+        .bg-info {
+            background-color: #3b82f6 !important;
+        }
+
+        .btn-info {
+            background-color: #3b82f6;
+            border-color: #3b82f6;
+        }
+
+        .btn-info:hover {
+            background-color: #2563eb;
+            border-color: #2563eb;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .card-stat {
+                min-height: auto;
+            }
+            .nav-link {
+                padding: 10px 16px !important;
+            }
+        }
+
+        /* Smooth scrolling */
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* Enhanced Notification System */
+        .notification-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        .notification-toast {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.05);
+            padding: 20px 24px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            animation: slideInRight 0.4s ease-out, fadeOut 0.3s ease-in 4.7s forwards;
+            border-left: 5px solid;
+            position: relative;
+            overflow: hidden;
+            min-height: 70px;
+        }
+
+        .notification-toast::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, currentColor, transparent);
+            opacity: 0.3;
+        }
+
+        .notification-toast.success {
+            border-left-color: #10b981;
+            background: linear-gradient(135deg, #d1fae5 0%, #ffffff 100%);
+        }
+
+        .notification-toast.error {
+            border-left-color: #ef4444;
+            background: linear-gradient(135deg, #fee2e2 0%, #ffffff 100%);
+        }
+
+        .notification-toast.warning {
+            border-left-color: #f59e0b;
+            background: linear-gradient(135deg, #fef3c7 0%, #ffffff 100%);
+        }
+
+        .notification-toast.info {
+            border-left-color: #3b82f6;
+            background: linear-gradient(135deg, #dbeafe 0%, #ffffff 100%);
+        }
+
+        .notification-icon {
+            font-size: 28px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .notification-toast.success .notification-icon {
+            color: #10b981;
+        }
+
+        .notification-toast.error .notification-icon {
+            color: #ef4444;
+        }
+
+        .notification-toast.warning .notification-icon {
+            color: #f59e0b;
+        }
+
+        .notification-toast.info .notification-icon {
+            color: #3b82f6;
+        }
+
+        .notification-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .notification-title {
+            font-weight: 700;
+            font-size: 16px;
+            margin-bottom: 6px;
+            color: #1f2937;
+            line-height: 1.4;
+        }
+
+        .notification-message {
+            font-size: 14px;
+            color: #4b5563;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+
+        .notification-close {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(0, 0, 0, 0.05);
+            border: none;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: #6b7280;
+            font-size: 18px;
+            padding: 0;
+        }
+
+        .notification-close:hover {
+            background: rgba(0, 0, 0, 0.1);
+            transform: scale(1.1);
+            color: #1f2937;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                transform: translateX(100%);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        .notification-toast.error {
+            animation: slideInRight 0.4s ease-out, pulse 0.5s ease-in-out 0.5s, fadeOut 0.3s ease-in 4.7s forwards;
+        }
+
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .notification-container {
+                top: 10px;
+                right: 10px;
+                left: 10px;
+                max-width: none;
+            }
+
+            .notification-toast {
+                padding: 16px 20px;
+                min-height: 60px;
+            }
+
+            .notification-icon {
+                font-size: 24px;
+            }
+
+            .notification-title {
+                font-size: 15px;
+            }
+
+            .notification-message {
+                font-size: 13px;
+            }
+        }
+
+        .modal-backdrop { z-index: 1050; }
+        #confirmModal { z-index: 1060; }
+
+        /* Calendar Modal - Modern Design */
+        #calendarModal .form-control:focus,
+        #calendarModal .form-select:focus,
+        #calendarModal textarea:focus {
+            border-color: #667eea !important;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25) !important;
+        }
+        
+        #calendarModal .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.5) !important;
+            transition: all 0.3s ease;
+        }
+        
+        #calendarModal .btn-outline-secondary:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            transition: all 0.3s ease;
+        }
+        
+        #calendarModal .form-label i {
+            opacity: 0.8;
+        }
+
+        /* Small attention helpers */
+        .pulse-button {
+            animation: pulseBtn 1.6s infinite;
+            box-shadow: 0 8px 24px rgba(37,99,235,0.12);
+            transform: translateY(-1px);
+        }
+        @keyframes pulseBtn {
+            0% { box-shadow: 0 6px 18px rgba(37,99,235,0.12); transform: translateY(0); }
+            50% { box-shadow: 0 12px 28px rgba(37,99,235,0.16); transform: translateY(-3px); }
+            100% { box-shadow: 0 6px 18px rgba(37,99,235,0.12); transform: translateY(0); }
+        }
+
+        /* Small inline loader */
+        #calendarLoading .spinner-border {
+            width: 2.25rem;
+            height: 2.25rem;
+        }
+
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Notification Container -->
+    <div id="notificationContainer" class="notification-container"></div>
+
+    {% if user.is_authenticated %}
+    <nav class="navbar navbar-expand-lg navbar-dark {% if user.student_profile %}bg-success{% elif is_adviser %}bg-info{% else %}bg-dark{% endif %} mb-4">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{% if user.student_profile %}{% url 'student_features' %}{% elif is_adviser %}{% url 'adviser_features' %}{% else %}{% url 'dashboard' %}{% endif %}">
+                <i class="bi bi-card-text"></i> RFID Attendance System
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                {% if user.student_profile %}
+                <!-- Student Navigation -->
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_features' %}">
+                            <i class="bi bi-speedometer2"></i> Features
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_dashboard' %}">
+                            <i class="bi bi-clipboard-data"></i> My Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_history' %}">
+                            <i class="bi bi-clock-history"></i> Attendance History
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_absences' %}">
+                            <i class="bi bi-calendar-x"></i> View Absences
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_enroll_subjects' %}">
+                            <i class="bi bi-book-plus"></i> Enroll Subjects
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'question_answer_statistics' %}">
+                            <i class="bi bi-graph-up"></i> Answer Stats
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_suggest_feature' %}">
+                            <i class="bi bi-lightbulb-fill"></i> Suggest Feature
+                        </a>
+                    </li>
+                    <!-- Calendar hidden for student view -->
+                </ul>
+                <ul class="navbar-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" style="gap: 10px;">
+                            {% if user.student_profile.profile_picture %}
+                                <img src="{{ user.student_profile.profile_picture.url }}" alt="Profile" 
+                                     class="rounded-circle" 
+                                     style="width: 32px; height: 32px; object-fit: cover; border: 2px solid rgba(255,255,255,0.3);">
+                            {% else %}
+                                <img src="{% static 'attendance/img/default_profile_picture.jpeg' %}" alt="Profile" 
+                                     class="rounded-circle" 
+                                     style="width: 32px; height: 32px; object-fit: cover; border: 2px solid rgba(255,255,255,0.3);">
+                            {% endif %}
+                            <span>{{ user.student_profile.name }}</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li class="px-3 py-2 border-bottom">
+                                <div class="d-flex align-items-center" style="gap: 12px;">
+                                    {% if user.student_profile.profile_picture %}
+                                        <img src="{{ user.student_profile.profile_picture.url }}" alt="Profile" 
+                                             class="rounded-circle" 
+                                             style="width: 48px; height: 48px; object-fit: cover; border: 2px solid #e5e7eb;">
+                                    {% else %}
+                                        <img src="{% static 'attendance/img/default_profile_picture.jpeg' %}" alt="Profile" 
+                                             class="rounded-circle" 
+                                             style="width: 48px; height: 48px; object-fit: cover; border: 2px solid #e5e7eb;">
+                                    {% endif %}
+                                    <div class="flex-grow-1">
+                                        <div class="fw-bold text-dark">{{ user.student_profile.name }}</div>
+                                        <small class="text-muted">{{ user.student_profile.email }}</small>
+                                    </div>
+                                </div>
+                            </li>
+                            <li><a class="dropdown-item" href="{% url 'student_profile' %}">
+                                <i class="bi bi-person"></i> My Profile
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_features' %}">
+                                <i class="bi bi-speedometer2"></i> Features Dashboard
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_suggest_feature' %}">
+                                <i class="bi bi-lightbulb-fill"></i> Suggest Feature
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_dashboard' %}">
+                                <i class="bi bi-house"></i> Dashboard
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_enroll_subjects' %}">
+                                <i class="bi bi-book-plus"></i> Enroll Subjects
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'student_logout' %}">
+                                <i class="bi bi-box-arrow-right"></i> Logout
+                            </a></li>
+                        </ul>
+                    </li>
+                </ul>
+                {% elif is_adviser %}
+                <!-- Adviser Navigation -->
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'adviser_features' %}">
+                            <i class="bi bi-speedometer2"></i> Features
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="quickActionsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-lightning-charge"></i> Quick Actions
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="quickActionsDropdown">
+                            <li><a class="dropdown-item position-relative" href="{% url 'adviser_enrollment_requests' %}">
+                                <i class="bi bi-clipboard-check"></i> Enrollment Requests
+                                {% if pending_enrollments > 0 %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.7rem; padding: 0.25em 0.5em; font-weight: bold;">
+                                    {{ pending_enrollments }}
+                                    <span class="visually-hidden">pending requests</span>
+                                </span>
+                                {% endif %}
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_list' %}?adviser={{ adviser_name }}">
+                                <i class="bi bi-people"></i> My Students
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'attendance_logs' %}">
+                                <i class="bi bi-list-check"></i> Attendance Logs
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_summary' %}">
+                                <i class="bi bi-graph-up"></i> Reports
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'adviser_subjects_monitor' %}">
+                                <i class="bi bi-book-half"></i> Monitor Subjects
+                            </a></li>
+
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'question_list' %}">
+                                <i class="bi bi-patch-question"></i> Manage Questions
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'scan' %}">
+                                <i class="bi bi-credit-card"></i> RFID Scan
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'live_monitor' %}">
+                                <i class="bi bi-activity"></i> Live Monitor
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'email_logs' %}">
+                                <i class="bi bi-envelope"></i> Email Logs
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'dashboard' %}">
+                                <i class="bi bi-speedometer2"></i> Main Dashboard
+                            </a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link position-relative" href="{% url 'adviser_enrollment_requests' %}" style="overflow: visible;">
+                            <i class="bi bi-clipboard-check"></i> Enrollment Requests
+                            {% if pending_enrollments > 0 %}
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem; padding: 0.2em 0.45em; font-weight: bold; margin-left: 3px;">
+                                {{ pending_enrollments }}
+                                <span class="visually-hidden">pending requests</span>
+                            </span>
+                            {% endif %}
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'adviser_absent_students' %}">
+                            <i class="bi bi-calendar-x"></i> Absent Students
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_list' %}?adviser={{ adviser_name }}">
+                            <i class="bi bi-people"></i> My Students
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'attendance_logs' %}">
+                            <i class="bi bi-list-check"></i> Attendance Logs
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_summary' %}">
+                            <i class="bi bi-graph-up"></i> Reports
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'adviser_subjects_monitor' %}">
+                            <i class="bi bi-book-half"></i> Monitor Subjects
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'question_list' %}">
+                            <i class="bi bi-patch-question"></i> Questions
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'calendar_events' %}">
+                            <i class="bi bi-calendar-event"></i> Calendar
+                        </a>
+                    </li>
+                </ul>
+                <ul class="navbar-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-badge"></i> {{ adviser_name }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{% url 'adviser_features' %}">
+                                <i class="bi bi-house"></i> Features Dashboard
+                            </a></li>
+                            <li><a class="dropdown-item position-relative" href="{% url 'adviser_enrollment_requests' %}" style="overflow: visible;">
+                                <i class="bi bi-clipboard-check"></i> Enrollment Requests
+                                {% if pending_enrollments > 0 %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.7rem; padding: 0.25em 0.5em; font-weight: bold; margin-left: 5px;">
+                                    {{ pending_enrollments }}
+                                    <span class="visually-hidden">pending requests</span>
+                                </span>
+                                {% endif %}
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'adviser_subjects_monitor' %}">
+                                <i class="bi bi-book-half"></i> Monitor Subjects
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'question_list' %}">
+                                <i class="bi bi-patch-question"></i> Manage Questions
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'profile' %}">
+                                <i class="bi bi-person"></i> Profile
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'logout' %}">
+                                <i class="bi bi-box-arrow-right"></i> Logout
+                            </a></li>
+                        </ul>
+                    </li>
+                </ul>
+                {% else %}
+                <!-- Admin/Staff Navigation -->
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'admin_features' %}">
+                            <i class="bi bi-speedometer2"></i> Features
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="quickActionsDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-lightning-charge"></i> Quick Actions
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="quickActionsDropdown">
+                            <li><a class="dropdown-item" href="{% url 'student_list' %}">
+                                <i class="bi bi-people"></i> Students
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'subject_list' %}">
+                                <i class="bi bi-book"></i> Subjects
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'scan' %}">
+                                <i class="bi bi-credit-card"></i> Attendance Scan
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'attendance_logs' %}">
+                                <i class="bi bi-list-check"></i> Attendance Logs
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'student_summary' %}">
+                                <i class="bi bi-graph-up"></i> Reports
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'email_logs' %}">
+                                <i class="bi bi-envelope"></i> Email Logs
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'live_monitor' %}">
+                                <i class="bi bi-activity"></i> Live Monitor
+                            </a></li>
+                            <li><a class="dropdown-item position-relative" href="{% url 'adviser_enrollment_requests' %}" style="overflow: visible;">
+                                <i class="bi bi-clipboard-check"></i> Enrollment Requests
+                                {% if pending_enrollments > 0 %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.7rem; padding: 0.25em 0.5em; font-weight: bold; margin-left: 5px;">
+                                    {{ pending_enrollments }}
+                                    <span class="visually-hidden">pending requests</span>
+                                </span>
+                                {% endif %}
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'adviser_features' %}">
+                                <i class="bi bi-person-badge"></i> Adviser Features
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'question_list' %}">
+                                <i class="bi bi-patch-question"></i> Manage Questions
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'settings' %}">
+                                <i class="bi bi-gear"></i> Settings
+                            </a></li>
+                            <li><a class="dropdown-item" href="{% url 'admin:attendance_calendarevent_calendar' %}">
+                                <i class="bi bi-calendar-event"></i> Calendar
+                            </a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_list' %}">
+                            <i class="bi bi-people"></i> Students
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'subject_list' %}">
+                            <i class="bi bi-book"></i> Subjects
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'question_list' %}">
+                            <i class="bi bi-patch-question"></i> Questions
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'admin:attendance_calendarevent_calendar' %}">
+                            <i class="bi bi-calendar-event"></i> Calendar
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'scan' %}">
+                            <i class="bi bi-credit-card"></i> Scan
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'attendance_logs' %}">
+                            <i class="bi bi-list-check"></i> Logs
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'student_summary' %}">
+                            <i class="bi bi-graph-up"></i> Reports
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'email_logs' %}">
+                            <i class="bi bi-envelope"></i> Email Logs
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'live_monitor' %}">
+                            <i class="bi bi-activity"></i> Live Monitor
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'settings' %}">
+                            <i class="bi bi-gear"></i> Settings
+                        </a>
+                    </li>
+
+                </ul>
+                <ul class="navbar-nav">
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-circle"></i> {{ user.get_full_name|default:user.username }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{% url 'admin_features' %}">
+                                <i class="bi bi-speedometer2"></i> Features Dashboard
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'profile' %}">
+                                <i class="bi bi-person"></i> Profile
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'logout' %}">
+                                <i class="bi bi-box-arrow-right"></i> Logout
+                            </a></li>
+                        </ul>
+                    </li>
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+    {% endif %}
+    
+    <!-- Student Auto-Logout Timer (only for students) -->
+    {% if user.is_authenticated and user.student_profile %}
+    <div id="logoutTimer" class="logout-timer">
+        <div class="timer-header" id="timerDragHandle">
+            <i class="bi bi-arrows-move timer-drag-icon"></i>
+            <i class="bi bi-clock-history"></i>
+            <a href="{% url 'dino_game' %}" target="_blank" class="dino-game-link" data-no-drag="true">
+                <span>Dinosaur Game</span>
+            </a>
+            <i class="bi bi-chevron-left timer-toggle-icon" id="timerToggleIcon"></i>
+        </div>
+        <div class="timer-content" id="timerContent" style="display: none;">
+            <div class="timer-display" id="timerDisplay">2:00</div>
+            <div class="timer-message">Auto-logout in</div>
+            <div class="timer-progress">
+                <div class="timer-progress-bar" id="timerProgressBar"></div>
+            </div>
+        </div>
+    </div>
+    <style>
+        .logout-timer {
+            position: fixed;
+            left: 20px;
+            top: 100px;
+            background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            width: 200px;
+            text-align: center;
+            border: 2px solid #e2e8f0;
+            transition: opacity 0.5s ease, left 0.3s ease, top 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+            user-select: none;
+            opacity: 0.25;
+        }
+        .logout-timer:hover {
+            box-shadow: 0 12px 50px rgba(0, 0, 0, 0.2);
+            opacity: 1;
+        }
+        .logout-timer.active {
+            opacity: 1;
+        }
+        .logout-timer.dragging {
+            cursor: grabbing !important;
+            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.3);
+            opacity: 1;
+            transition: box-shadow 0.3s ease;
+        }
+        .logout-timer.at-edge {
+            transform: translateX(0);
+        }
+        .logout-timer.at-edge.edge-left {
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+        }
+        .logout-timer.at-edge.edge-right {
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        .logout-timer.at-edge.edge-top {
+            border-top-left-radius: 0;
+            border-top-right-radius: 0;
+        }
+        .logout-timer.at-edge.edge-bottom {
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        .logout-timer.collapsed {
+            width: 60px;
+            padding: 12px;
+        }
+        .logout-timer.collapsed .timer-content {
+            max-height: 0 !important;
+            opacity: 0 !important;
+            overflow: hidden !important;
+            margin-top: 0 !important;
+            display: none !important;
+        }
+        .logout-timer.collapsed .timer-header span {
+            display: none;
+        }
+        .logout-timer.collapsed .timer-header a.dino-game-link {
+            display: none;
+        }
+        .logout-timer.collapsed .timer-toggle-icon {
+            transform: rotate(180deg);
+        }
+        .timer-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            color: #059669;
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 12px;
+            position: relative;
+            cursor: grab;
+        }
+        .timer-header:active {
+            cursor: grabbing;
+        }
+        .timer-header a.dino-game-link {
+            pointer-events: auto;
+            z-index: 10;
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 10px;
+            min-height: 32px;
+            min-width: 90px;
+            border-radius: 6px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border: 2px solid rgba(5, 150, 105, 0.2);
+            transition: all 0.2s ease;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: rgba(5, 150, 105, 0.2);
+            cursor: pointer;
+            color: inherit;
+            text-decoration: none;
+        }
+        .timer-header a.dino-game-link:hover {
+            background-color: rgba(5, 150, 105, 0.15);
+            border-color: rgba(5, 150, 105, 0.4);
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(5, 150, 105, 0.2);
+        }
+        .timer-header a.dino-game-link:active {
+            background-color: rgba(5, 150, 105, 0.25);
+            transform: translateY(0);
+            box-shadow: 0 1px 4px rgba(5, 150, 105, 0.3);
+        }
+        .timer-header a.dino-game-link span {
+            font-weight: 600;
+            font-size: 0.8rem;
+        }
+        .timer-drag-icon {
+            position: absolute;
+            left: -10px;
+            font-size: 1rem;
+            opacity: 0.4;
+            transition: opacity 0.3s ease;
+        }
+        .logout-timer:hover .timer-drag-icon {
+            opacity: 0.7;
+        }
+        .logout-timer.collapsed .timer-header {
+            margin-bottom: 0;
+        }
+        .timer-header i {
+            font-size: 1.2rem;
+        }
+        .timer-toggle-icon {
+            position: absolute;
+            right: -10px;
+            transition: transform 0.3s ease;
+            font-size: 0.9rem;
+            opacity: 0.6;
+        }
+        .timer-toggle-icon:hover {
+            opacity: 1;
+        }
+        .timer-content {
+            max-height: 500px;
+            opacity: 1;
+            transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
+        }
+        .timer-display {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #059669;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+            transition: color 0.3s ease;
+        }
+        .timer-display.warning {
+            color: #f59e0b;
+            animation: pulse-warning 1s infinite;
+        }
+        .timer-display.danger {
+            color: #ef4444;
+            animation: pulse-danger 0.5s infinite;
+        }
+        @keyframes pulse-warning {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        @keyframes pulse-danger {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        .timer-message {
+            color: #64748b;
+            font-size: 0.85rem;
+            margin-bottom: 12px;
+        }
+        .timer-progress {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 12px;
+        }
+        .timer-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #059669 0%, #047857 100%);
+            width: 100%;
+            transition: width 1s linear, background 0.3s ease;
+        }
+        .timer-progress-bar.warning {
+            background: linear-gradient(90deg, #f59e0b 0%, #d97706 100%);
+        }
+        .timer-progress-bar.danger {
+            background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+        }
+        @media (max-width: 768px) {
+            .logout-timer {
+                left: auto;
+                right: 8px;
+                top: 60px;
+                width: 42px;
+                height: 42px;
+                padding: 5px;
+                opacity: 0.95;
+                border-radius: 10px;
+            }
+            .logout-timer.collapsed {
+                width: 42px;
+                height: 42px;
+                padding: 5px;
+            }
+            .logout-timer:not(.collapsed) {
+                width: auto;
+                height: auto;
+                max-width: 220px;
+                padding: 8px;
+                right: 8px;
+            }
+            .timer-display {
+                font-size: 1.2rem;
+            }
+            .timer-header {
+                font-size: 0.65rem;
+                gap: 3px;
+                margin-bottom: 5px;
+                flex-wrap: nowrap;
+            }
+            .timer-header a.dino-game-link {
+                padding: 5px 8px;
+                min-height: 32px;
+                min-width: 80px;
+                font-size: 0.7rem;
+                border-width: 1.5px;
+                background-color: rgba(255, 255, 255, 0.95);
+                border-radius: 5px;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+            }
+            .timer-header a.dino-game-link span {
+                white-space: nowrap;
+                font-weight: 600;
+                font-size: 0.7rem;
+            }
+            .timer-header a.dino-game-link:active {
+                background-color: rgba(5, 150, 105, 0.3);
+                transform: scale(0.97);
+            }
+            .timer-drag-icon {
+                display: none;
+            }
+            .timer-header i.bi-clock-history {
+                font-size: 1.1rem;
+            }
+            .logout-timer.collapsed .timer-header i.bi-clock-history {
+                font-size: 1.4rem;
+            }
+            .logout-timer.collapsed .timer-header {
+                margin-bottom: 0;
+                justify-content: center;
+            }
+            /* Make toggle icon more prominent on mobile */
+            .timer-toggle-icon {
+                font-size: 0.9rem;
+                opacity: 1;
+                position: static;
+                margin-left: auto;
+            }
+            .logout-timer.collapsed .timer-toggle-icon {
+                transform: rotate(180deg);
+                font-size: 0.7rem;
+            }
+            /* Ensure timer doesn't interfere with content */
+            .logout-timer {
+                z-index: 999;
+            }
+            /* Adjust timer content spacing */
+            .timer-content {
+                margin-top: 5px;
+            }
+            .timer-message {
+                font-size: 0.7rem;
+                margin-bottom: 8px;
+            }
+            .timer-progress {
+                height: 6px;
+                margin-top: 8px;
+            }
+        }
+    </style>
+    {% endif %}
+    
+<div class="container-fluid">
+        {% block content %}{% endblock %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {% if not in_admin %}
+    <!-- Calendar Modal -->
+    <div class="modal fade" id="calendarModal" tabindex="-1" aria-labelledby="calendarModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content" style="border-radius: 16px; border: none; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.15);">
+                <div class="modal-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 1.5rem 2rem;">
+                    <h5 class="modal-title d-flex align-items-center gap-2" id="calendarModalLabel">
+                        <i class="bi bi-calendar-plus" style="font-size: 1.5rem;"></i>
+                        <span style="font-weight: 700;">Create Calendar Event</span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" style="padding: 2rem; background: #f8f9fa;">
+                    <form id="calendarEventForm" method="post" action="{% url 'events_create_api' %}">
+                        {% csrf_token %}
+                        
+                        <!-- Title Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-pencil-fill text-primary"></i>
+                                Title <span class="text-danger">*</span>
+                            </label>
+                            <input 
+                                type="text" 
+                                name="title" 
+                                class="form-control" 
+                                placeholder="e.g., No Classes, School Holiday, Event Name"
+                                required 
+                                style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                            />
+                        </div>
+
+                        <!-- Date Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-calendar-date text-primary"></i>
+                                Date <span class="text-danger">*</span>
+                            </label>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="useDateRange" />
+                                <label class="form-check-label" for="useDateRange">
+                                    Use Date Range (apply to multiple days)
+                                </label>
+                            </div>
+                            <div id="singleDateContainer">
+                                <input 
+                                    type="date" 
+                                    name="date" 
+                                    id="calendarDate" 
+                                    class="form-control" 
+                                    required 
+                                    style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                                />
+                            </div>
+                            <div id="dateRangeContainer" class="d-none">
+                                <div class="row">
+                                    <div class="col-md-6 mb-2">
+                                        <label class="form-label small">Start Date</label>
+                                        <input 
+                                            type="date" 
+                                            name="start_date" 
+                                            id="calendarStartDate" 
+                                            class="form-control" 
+                                            style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                                        />
+                                    </div>
+                                    <div class="col-md-6 mb-2">
+                                        <label class="form-label small">End Date</label>
+                                        <input 
+                                            type="date" 
+                                            name="end_date" 
+                                            id="calendarEndDate" 
+                                            class="form-control" 
+                                            style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                                        />
+                                    </div>
+                                </div>
+                                <small class="form-text text-muted">
+                                    <i class="bi bi-info-circle"></i>
+                                    Event will be created for each day in the range
+                                </small>
+                            </div>
+                        </div>
+
+                        <!-- Time Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-clock text-primary"></i>
+                                Time <span class="text-muted small">(optional)</span>
+                            </label>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <input
+                                        type="text"
+                                        name="start_time"
+                                        id="calendarStartTime"
+                                        class="form-control"
+                                        placeholder="e.g., 11:00 AM or 11:00"
+                                        style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                                    />
+                                    <small class="form-text text-muted"><i class="bi bi-info-circle"></i> Supports AM/PM or 24-hour format.</small>
+                                </div>
+                                <div class="col-md-6">
+                                    <input
+                                        type="text"
+                                        name="end_time"
+                                        id="calendarEndTime"
+                                        class="form-control"
+                                        placeholder="e.g., 12:00 PM or 12:00"
+                                        style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Type Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-tag-fill text-primary"></i>
+                                Type <span class="text-danger">*</span>
+                            </label>
+                            <select 
+                                name="type" 
+                                id="calendarEventType"
+                                class="form-select" 
+                                style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                            >
+                                <option value="holiday">🔴 Holiday / No Class</option>
+                                <option value="event">🔵 Event (does not mark absent)</option>
+                                <option value="other">⚪ Other</option>
+                            </select>
+                        </div>
+
+                        <!-- Subject Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-book text-primary"></i>
+                                Subject <span class="text-muted small">(optional)</span>
+                            </label>
+                            <select 
+                                name="subject_id" 
+                                id="calendarSubject" 
+                                class="form-select"
+                                style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                            >
+                                <option value="">🌐 All / None (Global Event)</option>
+                            </select>
+                            <small class="form-text text-muted d-flex align-items-center gap-1 mt-2">
+                                <i class="bi bi-info-circle"></i>
+                                Leave as "All / None" to apply to all subjects
+                            </small>
+                        </div>
+
+                        <!-- Section Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-grid text-primary"></i>
+                                Section <span class="text-muted small">(optional)</span>
+                            </label>
+                            <select 
+                                name="section_id" 
+                                id="calendarSection" 
+                                class="form-select"
+                                style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem;"
+                            >
+                                <option value="">🌐 All Sections (Global Event)</option>
+                            </select>
+                            <small class="form-text text-muted d-flex align-items-center gap-1 mt-2">
+                                <i class="bi bi-info-circle"></i>
+                                Leave as "All Sections" to apply to all sections
+                            </small>
+                        </div>
+
+                        <!-- Description Field -->
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center gap-2" style="font-weight: 600; color: #2d3748; font-size: 0.95rem;">
+                                <i class="bi bi-text-paragraph text-primary"></i>
+                                Description <span class="text-muted small">(optional)</span>
+                            </label>
+                            <textarea 
+                                name="description" 
+                                class="form-control" 
+                                rows="4" 
+                                placeholder="Add any additional details about this event..."
+                                style="border-radius: 10px; border: 2px solid #e2e8f0; padding: 0.75rem 1rem; font-size: 0.95rem; resize: vertical;"
+                            ></textarea>
+                        </div>
+
+                        <!-- Holiday Notice -->
+                        <div id="holidayNote" class="alert d-none" role="alert" style="border-radius: 10px; border-left: 4px solid #3b82f6; background: #eff6ff; color: #1e40af; padding: 1rem;">
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="bi bi-info-circle-fill" style="font-size: 1.2rem; margin-top: 2px;"></i>
+                                <div>
+                                    <strong>Holiday / No Class Event</strong>
+                                    <p class="mb-0 mt-1 small">Title will default to "No Classes" and this will not mark students absent.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="d-flex gap-3 mt-4">
+                            <button type="submit" class="btn btn-primary flex-fill" style="border-radius: 10px; padding: 0.75rem 1.5rem; font-weight: 600; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);">
+                                <i class="bi bi-check-circle me-2"></i>Save Event
+                            </button>
+                            <button type="button" id="clearCalendarForm" class="btn btn-outline-secondary" style="border-radius: 10px; padding: 0.75rem 1.5rem; font-weight: 600; border: 2px solid #e2e8f0;">
+                                <i class="bi bi-arrow-counterclockwise me-2"></i>Clear
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer" style="background: white; border-top: 2px solid #f1f5f9; padding: 1rem 2rem;">
+                    <small class="text-muted d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        Events marked as "Holiday / No Class" should not be used to count absences.
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Custom Confirmation Modal -->
+    <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalLabel" aria-hidden="true" style="z-index: 1060;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="confirmModalLabel">
+                        <i class="bi bi-exclamation-triangle"></i> Confirm Action
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="confirmMessage"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </button>
+                    <button type="button" class="btn btn-primary" id="confirmOkBtn">
+                        <i class="bi bi-check-circle"></i> OK
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Enhanced Notification System - Make it globally accessible
+        window.showNotification = function(message, type = 'info') {
+            const container = document.getElementById('notificationContainer');
+            if (!container) {
+                // Create container if it doesn't exist
+                const newContainer = document.createElement('div');
+                newContainer.id = 'notificationContainer';
+                newContainer.className = 'notification-container';
+                document.body.insertBefore(newContainer, document.body.firstChild);
+            }
+
+            const actualContainer = document.getElementById('notificationContainer');
+
+            // Map Django message tags to notification types
+            const typeMap = {
+                'error': 'error',
+                'danger': 'error',
+                'success': 'success',
+                'warning': 'warning',
+                'info': 'info',
+                'debug': 'info'
+            };
+
+            const notificationType = typeMap[type] || 'info';
+
+            // Icon mapping
+            const iconMap = {
+                'success': 'bi-check-circle-fill',
+                'error': 'bi-x-circle-fill',
+                'warning': 'bi-exclamation-triangle-fill',
+                'info': 'bi-info-circle-fill'
+            };
+
+            // Title mapping
+            const titleMap = {
+                'success': 'Success',
+                'error': 'Error',
+                'warning': 'Warning',
+                'info': 'Information'
+            };
+
+            const notification = document.createElement('div');
+            notification.className = `notification-toast ${notificationType}`;
+            notification.setAttribute('role', 'alert');
+            notification.setAttribute('aria-live', 'assertive');
+            notification.setAttribute('aria-atomic', 'true');
+
+            const icon = document.createElement('div');
+            icon.className = `notification-icon`;
+            icon.innerHTML = `<i class="bi ${iconMap[notificationType]}"></i>`;
+
+            const content = document.createElement('div');
+            content.className = 'notification-content';
+
+            const title = document.createElement('div');
+            title.className = 'notification-title';
+            title.textContent = titleMap[notificationType];
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'notification-message';
+            messageDiv.innerHTML = message;
+
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'notification-close';
+            closeBtn.setAttribute('aria-label', 'Close');
+            closeBtn.innerHTML = '<i class="bi bi-x"></i>';
+            closeBtn.onclick = () => {
+                notification.style.animation = 'fadeOut 0.3s ease-in forwards';
+                setTimeout(() => notification.remove(), 300);
+            };
+
+            content.appendChild(title);
+            content.appendChild(messageDiv);
+            notification.appendChild(icon);
+            notification.appendChild(content);
+            notification.appendChild(closeBtn);
+
+            actualContainer.appendChild(notification);
+
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    notification.style.animation = 'fadeOut 0.3s ease-in forwards';
+                    setTimeout(() => notification.remove(), 300);
+                }
+            }, 5000);
+
+            // Play sound for errors (optional)
+            if (notificationType === 'error') {
+                // Create a subtle beep sound
+                try {
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    oscillator.frequency.value = 400;
+                    oscillator.type = 'sine';
+                    gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                    oscillator.start(audioContext.currentTime);
+                    oscillator.stop(audioContext.currentTime + 0.2);
+                } catch (e) {
+                    // Ignore audio errors
+                }
+            }
+        };
+
+        // Helper function to handle AJAX JSON responses with notifications
+        window.handleAjaxResponse = function(data, options = {}) {
+            const defaultOptions = {
+                showSuccess: true,
+                showError: true,
+                onSuccess: null,
+                onError: null,
+                reloadOnSuccess: false,
+                reloadDelay: 1000
+            };
+            const opts = Object.assign({}, defaultOptions, options);
+
+            if (data.success) {
+                if (opts.showSuccess && data.message) {
+                    showNotification(data.message, 'success');
+                }
+                if (opts.onSuccess) {
+                    opts.onSuccess(data);
+                }
+                if (opts.reloadOnSuccess) {
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, opts.reloadDelay);
+                }
+            } else {
+                const errorMsg = data.error || data.message || 'An error occurred';
+                if (opts.showError) {
+                    showNotification(errorMsg, 'error');
+                }
+                if (opts.onError) {
+                    opts.onError(data);
+                }
+            }
+        };
+
+        // Convert Django messages to JavaScript notifications
+        document.addEventListener('DOMContentLoaded', function() {
+            {% if messages %}
+                {% for message in messages %}
+                    showNotification('{{ message|escapejs }}', '{{ message.tags }}');
+                {% endfor %}
+            {% endif %}
+        });
+
+        // Custom confirmation function to replace browser confirm()
+        function customConfirm(message, callback) {
+            const modalElement = document.getElementById('confirmModal');
+            const modal = new bootstrap.Modal(modalElement);
+            const messageEl = document.getElementById('confirmMessage');
+            const okBtn = document.getElementById('confirmOkBtn');
+            
+            // Set the message
+            messageEl.textContent = message;
+            
+            let callbackExecuted = false;
+            
+            // Remove any existing event listeners by cloning the button
+            const newOkBtn = okBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+            
+            // Add new event listener for OK button
+            newOkBtn.addEventListener('click', function() {
+                if (!callbackExecuted) {
+                    callbackExecuted = true;
+                    modal.hide();
+                    if (callback) callback(true);
+                }
+            });
+            
+            // Handle modal close (cancel) - only if callback hasn't been executed
+            const handleModalClose = function() {
+                if (!callbackExecuted) {
+                    callbackExecuted = true;
+                    if (callback) callback(false);
+                }
+                modalElement.removeEventListener('hidden.bs.modal', handleModalClose);
+            };
+            
+            modalElement.addEventListener('hidden.bs.modal', handleModalClose);
+            
+            // Show the modal
+            modal.show();
+        }
+        
+        // Helper function to handle form submissions with confirmation
+        function confirmFormSubmit(form, message) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const formElement = this;
+                customConfirm(message, function(confirmed) {
+                    if (confirmed) {
+                        formElement.submit();
+                    }
+                });
+            });
+        }
+        
+        // Helper function to handle button clicks with confirmation
+        function confirmButtonClick(button, message, callback) {
+            button.addEventListener('click', function(e) {
+                e.preventDefault();
+                customConfirm(message, function(confirmed) {
+                    if (confirmed && callback) {
+                        callback();
+                    }
+                });
+            });
+        }
+
+        // Calendar events management (server-backed, simple HTML form)
+        (function() {
+            const SUBJECTS_CACHE = {}; // id -> display
+
+            async function loadSubjects() {
+                // If already loaded, return quickly
+                try {
+                    const selectEl = document.getElementById('calendarSubject');
+                    if (!selectEl) return;
+                    const resp = await fetch('/api/subjects/', { cache: 'no-cache' });
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    if (!data || !data.success || !Array.isArray(data.subjects)) return;
+                    // Clear existing options except first
+                    selectEl.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+                    data.subjects.forEach(s => {
+                        SUBJECTS_CACHE[String(s.id)] = s.display || s.name || '';
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.display || s.name || s.code || s.id;
+                        selectEl.appendChild(opt);
+                    });
+                    // Refresh the events list so subject names appear as soon as they're loaded
+                    try { renderCalendarEvents(); } catch (e) { /* ignore */ }
+                } catch (e) {
+                    // ignore
+                }
+            }
+
+            async function loadSections() {
+                try {
+                    const selectEl = document.getElementById('calendarSection');
+                    if (!selectEl) return;
+                    const resp = await fetch('/api/sections/', { cache: 'no-cache' });
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    if (!data || !data.success || !Array.isArray(data.sections)) return;
+                    // Clear existing options except first
+                    selectEl.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+                    data.sections.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.display || s.name || s.code || s.id;
+                        selectEl.appendChild(opt);
+                    });
+                } catch (e) {
+                    // ignore
+                }
+            }
+
+            async function loadSectionsForSubject(subjectId, targetSelectId) {
+                try {
+                    const selectEl = document.getElementById(targetSelectId);
+                    if (!selectEl) return;
+                    
+                    if (!subjectId) {
+                        // If no subject selected, reload all sections
+                        await loadSections();
+                        return;
+                    }
+                    
+                    const resp = await fetch(`/subject/${subjectId}/sections/`, { cache: 'no-cache' });
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    if (!data || !data.success || !Array.isArray(data.sections)) return;
+                    
+                    // Clear existing options except first
+                    selectEl.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+                    
+                    // Add sections from the subject
+                    data.sections.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.id;
+                        opt.textContent = s.name || s.code || s.id;
+                        selectEl.appendChild(opt);
+                    });
+                    
+                    // Auto-select the first section if only one is available
+                    if (data.sections.length === 1) {
+                        selectEl.value = data.sections[0].id;
+                    }
+                } catch (e) {
+                    // ignore
+                }
+            }
+
+            function getCSRFToken() {
+                const name = 'csrftoken=';
+                const decoded = decodeURIComponent(document.cookie || '');
+                const parts = decoded.split(';');
+                for (let p of parts) {
+                    p = p.trim();
+                    if (p.indexOf(name) === 0) return p.substring(name.length);
+                }
+                return '';
+            }
+
+            // prevent multiple in-flight saves
+            let _calendarIsSubmitting = false;
+
+            async function postEventToServer(evt) {
+                try {
+                    const resp = await fetch('/events/create/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': getCSRFToken()
+                        },
+                        body: JSON.stringify(evt)
+                    });
+                    if (!resp.ok) throw new Error('Server returned ' + resp.status);
+                    return await resp.json();
+                } catch (e) {
+                    throw e;
+                }
+            }
+
+            async function renderCalendarEvents() {
+                const list = document.getElementById('calendarEventsList');
+                if (!list) return;
+                list.innerHTML = '';
+
+                // Fetch server events (already grouped on the server)
+                let serverEvents = [];
+                try {
+                    const resp = await fetch('/events/list/', { cache: 'no-cache' });
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        if (data && data.success && Array.isArray(data.events)) serverEvents = data.events;
+                    }
+                } catch (e) {
+                    // ignore - fallback to local only
+                }
+
+                if (!serverEvents || serverEvents.length === 0) {
+                    list.innerHTML = '<div class="list-group-item">No events found.</div>';
+                    return;
+                }
+
+                // Sort by date
+                serverEvents.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+                const TYPE_LABELS = { 'holiday': 'Holiday / No Class', 'event': 'Event' };
+                // Track logical duplicates so they don't appear multiple times in the UI
+                // even if the backend returns multiple grouped records (e.g. per subject).
+                // We consider events the "same" if they share the same date, type, and title.
+                const seenLogicalKeys = new Set();
+
+                async function deleteEvent(id) {
+                    try {
+                        const resp = await fetch(`/events/${id}/delete/`, {
+                            method: 'POST',
+                            headers: { 'X-CSRFToken': getCSRFToken() }
+                        });
+                        const data = await resp.json().catch(() => ({}));
+                        if (resp.ok && data && data.success) {
+                            showNotification('Event deleted', 'success');
+                        } else {
+                            const msg = (data && data.error) ? data.error : 'Failed to delete event';
+                            showNotification(msg, 'error');
+                        }
+                    } catch (e) {
+                        showNotification('Failed to delete event', 'error');
+                    }
+                    renderCalendarEvents();
+                }
+
+                serverEvents.forEach(ev => {
+                    const idsArray = Array.isArray(ev.ids) ? ev.ids : (ev.id != null ? [ev.id] : []);
+                    const count = ev.count || idsArray.length || 1;
+                    const mainId = ev.id || (idsArray.length ? idsArray[0] : null);
+
+                    const item = document.createElement('div');
+                    item.className = 'list-group-item';
+
+                    // Determine readable date
+                    let dateStr = ev.date || '';
+                    try {
+                        const d = new Date(ev.date);
+                        if (!isNaN(d)) dateStr = d.toLocaleDateString();
+                    } catch (e) {}
+
+                    // Subject label
+                    let subjectHTML = '';
+                    if (ev.subject_id) {
+                        const name = SUBJECTS_CACHE[String(ev.subject_id)];
+                        subjectHTML = `<div class="small text-muted">${name ? name : `Subject #${ev.subject_id}`}</div>`;
+                    }
+
+                    const typeKey = (ev.type || '').toString().trim().toLowerCase();
+                    const typeLabel = TYPE_LABELS[typeKey] || (ev.type ? ev.type.charAt(0).toUpperCase() + ev.type.slice(1) : 'Event');
+                    const titleText = ev.title && ev.title.trim() !== '' ? ev.title : typeLabel;
+
+                    // Build a logical key to hide duplicates that only differ in backend grouping
+                    const logicalKey = [
+                        (ev.date || '').toString(),
+                        typeKey,
+                        titleText.trim().toLowerCase()
+                    ].join('|');
+
+                    if (seenLogicalKeys.has(logicalKey)) {
+                        // Skip rendering exact logical duplicates
+                        return;
+                    }
+                    seenLogicalKeys.add(logicalKey);
+
+                    // Header row
+                    item.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="fw-bold">${titleText} ${count > 1 ? `<span class="badge bg-secondary ms-2">${count}x</span>` : ''}</div>
+                                <div class="text-muted">${dateStr} · <small>${typeLabel}</small></div>
+                                ${ev.start_time ? `<div class="small text-muted">Time: ${ev.start_time}${ev.end_time ? ' - ' + ev.end_time : ''}</div>` : ''}
+                                ${subjectHTML}
+                                <div class="small">${ev.description || ''}</div>
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-sm btn-outline-danger" title="Delete this event"><i class="bi bi-trash"></i></button>
+                            </div>
+                        </div>
+                    `;
+
+                    // Wire delete for main button
+                    item.querySelector('.btn-outline-danger').addEventListener('click', function() {
+                        if (!mainId) return;
+                        const deleteMsg = count > 1
+                            ? 'Delete this event? This may represent multiple grouped records.'
+                            : 'Delete this event?';
+                        customConfirm(deleteMsg, function(confirmed) {
+                            if (!confirmed) return;
+                            deleteEvent(mainId);
+                        });
+                    });
+
+                    list.appendChild(item);
+                });
+            }
+
+            // Form handling
+            document.addEventListener('DOMContentLoaded', function() {
+                const form = document.getElementById('calendarEventForm');
+                const clearBtn = document.getElementById('clearCalendarForm');
+                if (form) {
+                    const dateInput = document.getElementById('calendarDate');
+                    const typeSelect = document.getElementById('calendarEventType');
+                    const titleInput = form.querySelector('input[name="title"]');
+                    const holidayNoteEl = document.getElementById('holidayNote');
+
+                    // Auto-fill today's date when modal opens
+                    const calendarModalEl = document.getElementById('calendarModal');
+                    if (calendarModalEl) {
+                        calendarModalEl.addEventListener('shown.bs.modal', function() {
+                            const today = new Date().toISOString().split('T')[0];
+                            if (dateInput && !dateInput.value) dateInput.value = today;
+                            // ensure note visibility based on type
+                            if (typeSelect && typeSelect.value === 'holiday') {
+                                holidayNoteEl.classList.remove('d-none');
+                                if (titleInput && titleInput.value.trim() === '') titleInput.value = 'No Classes';
+                            } else {
+                                holidayNoteEl.classList.add('d-none');
+                            }
+                            // load subjects and sections for selectors
+                            loadSubjects();
+                            loadSections();
+                        });
+                    }
+
+                    // Auto-fill section when subject is selected
+                    const subjectSelect = document.getElementById('calendarSubject');
+                    if (subjectSelect) {
+                        subjectSelect.addEventListener('change', function() {
+                            const subjectId = this.value;
+                            loadSectionsForSubject(subjectId, 'calendarSection');
+                        });
+                    }
+
+                    // Update UI when type changes
+                    if (typeSelect) {
+                        typeSelect.addEventListener('change', function() {
+                            if (this.value === 'holiday') {
+                                holidayNoteEl.classList.remove('d-none');
+                                if (titleInput && titleInput.value.trim() === '') titleInput.value = 'No Classes';
+                            } else {
+                                holidayNoteEl.classList.add('d-none');
+                            }
+                        });
+                    }
+
+                    form.addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        if (_calendarIsSubmitting) return;
+                        _calendarIsSubmitting = true;
+
+                        const submitBtn = form.querySelector('button[type="submit"]');
+                        if (submitBtn) submitBtn.disabled = true;
+
+                        const fd = new FormData(form);
+                        const typeVal = fd.get('type');
+                        const titleVal = (fd.get('title') || '').toString().trim();
+                        if (typeVal === 'holiday' && !titleVal) {
+                            fd.set('title', 'No Classes');
+                        }
+                        
+                        // Handle date range
+                        const useDateRange = document.getElementById('useDateRange').checked;
+                        if (useDateRange) {
+                            const startDate = fd.get('start_date');
+                            const endDate = fd.get('end_date');
+                            if (!startDate || !endDate) {
+                                showNotification('Please specify both start and end dates', 'error');
+                                _calendarIsSubmitting = false;
+                                if (submitBtn) submitBtn.disabled = false;
+                                return;
+                            }
+                            fd.set('use_date_range', 'true');
+                            fd.delete('date'); // Remove single date if present
+                        } else {
+                            fd.delete('start_date');
+                            fd.delete('end_date');
+                        }
+
+                        fetch(form.action, {
+                            method: 'POST',
+                            headers: { 'X-CSRFToken': getCSRFToken() },
+                            body: fd
+                        }).then(async (resp) => {
+                            let data = {};
+                            try {
+                                data = await resp.json();
+                            } catch (e) {
+                                data = { success: false, error: 'Invalid server response' };
+                            }
+                            window.handleAjaxResponse(data, {
+                                onSuccess: function() {
+                                    form.reset();
+                                    document.getElementById('useDateRange').checked = false;
+                                    document.getElementById('singleDateContainer').classList.remove('d-none');
+                                    document.getElementById('dateRangeContainer').classList.add('d-none');
+                                    document.getElementById('calendarDate').required = true;
+                                    renderCalendarEvents();
+                                }
+                            });
+                        }).catch(() => {
+                            showNotification('Failed to save event', 'error');
+                        }).finally(() => {
+                            _calendarIsSubmitting = false;
+                            if (submitBtn) submitBtn.disabled = false;
+                        });
+                    });
+                    
+                    // Handle date range toggle
+                    const useDateRangeCheckbox = document.getElementById('useDateRange');
+                    const singleDateContainer = document.getElementById('singleDateContainer');
+                    const dateRangeContainer = document.getElementById('dateRangeContainer');
+                    const calendarDate = document.getElementById('calendarDate');
+                    const calendarStartDate = document.getElementById('calendarStartDate');
+                    const calendarEndDate = document.getElementById('calendarEndDate');
+                    
+                    if (useDateRangeCheckbox) {
+                        useDateRangeCheckbox.addEventListener('change', function() {
+                            if (this.checked) {
+                                singleDateContainer.classList.add('d-none');
+                                dateRangeContainer.classList.remove('d-none');
+                                calendarDate.required = false;
+                                calendarStartDate.required = true;
+                                calendarEndDate.required = true;
+                            } else {
+                                singleDateContainer.classList.remove('d-none');
+                                dateRangeContainer.classList.add('d-none');
+                                calendarDate.required = true;
+                                calendarStartDate.required = false;
+                                calendarEndDate.required = false;
+                            }
+                        });
+                    }
+                }
+                if (clearBtn) {
+                    clearBtn.addEventListener('click', function() { form.reset(); });
+                }
+
+                // When modal opens, render events
+                const calendarModalEl = document.getElementById('calendarModal');
+                if (calendarModalEl) {
+                    calendarModalEl.addEventListener('shown.bs.modal', function() {
+                        renderCalendarEvents();
+                    });
+                }
+
+                // Fallback: explicitly open calendar modal when data attribute method fails
+                document.querySelectorAll('a[data-bs-target="#calendarModal"], [data-bs-target="#calendarModal"]').forEach(function(el) {
+                    el.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        const modalEl = document.getElementById('calendarModal');
+                        if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return;
+
+                        // Reuse a single Modal instance to avoid creating multiple backdrops or leaving the
+                        // page covered by a lingering backdrop when the modal is closed.
+                        if (!modalEl._bsModal) {
+                            modalEl._bsModal = new bootstrap.Modal(modalEl);
+
+                            // Cleanup just in case: ensure backdrop elements and body class are removed when hidden
+                            modalEl.addEventListener('hidden.bs.modal', function() {
+                                // Remove any leftover backdrops
+                                document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+                                // Ensure the modal-open class is removed from body
+                                document.body.classList.remove('modal-open');
+                            });
+                        }
+
+                        modalEl._bsModal.show();
+                    });
+                });
+            });
+        })();
+    </script>
+    
+    <!-- Student Auto-Logout Timer Script -->
+    {% if user.is_authenticated and user.student_profile %}
+    <script>
+        (function() {
+            // Disable auto-logout on dino-game page
+            if (window.location.pathname === '/student/dino-game/') {
+                // Hide the timer element if it exists
+                const timerEl = document.getElementById('logoutTimer');
+                if (timerEl) {
+                    timerEl.style.display = 'none';
+                }
+                return;
+            }
+            
+            const TIMEOUT_SECONDS = 120; // 2 minutes
+            let remainingSeconds = TIMEOUT_SECONDS;
+            let timerInterval;
+            
+            const timerDisplay = document.getElementById('timerDisplay');
+            const timerProgressBar = document.getElementById('timerProgressBar');
+            
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            }
+            
+            function updateTimerDisplay() {
+                timerDisplay.textContent = formatTime(remainingSeconds);
+                const percentage = (remainingSeconds / TIMEOUT_SECONDS) * 100;
+                timerProgressBar.style.width = percentage + '%';
+                
+                // Update colors based on remaining time
+                if (remainingSeconds <= 30) {
+                    timerDisplay.classList.add('danger');
+                    timerDisplay.classList.remove('warning');
+                    timerProgressBar.classList.add('danger');
+                    timerProgressBar.classList.remove('warning');
+                } else if (remainingSeconds <= 60) {
+                    timerDisplay.classList.add('warning');
+                    timerDisplay.classList.remove('danger');
+                    timerProgressBar.classList.add('warning');
+                    timerProgressBar.classList.remove('danger');
+                } else {
+                    timerDisplay.classList.remove('warning', 'danger');
+                    timerProgressBar.classList.remove('warning', 'danger');
+                }
+                
+                if (remainingSeconds <= 0) {
+                    clearInterval(timerInterval);
+                    // Redirect to logout after timer expires
+                    window.location.href = '/student/logout/';
+                } else {
+                    remainingSeconds--;
+                }
+            }
+            
+            function resetTimer() {
+                remainingSeconds = TIMEOUT_SECONDS;
+                updateTimerDisplay();
+            }
+            
+            // Toggle timer visibility and dragging functionality
+            const logoutTimerEl = document.getElementById('logoutTimer');
+            const timerContent = document.getElementById('timerContent');
+            const timerDragHandle = document.getElementById('timerDragHandle');
+            const timerToggleIcon = document.getElementById('timerToggleIcon');
+            
+            let isDragging = false;
+            let dragStartX, dragStartY, timerStartX, timerStartY;
+            
+            // Helper function to get client coordinates from mouse or touch event
+            function getClientCoords(e) {
+                if (e.touches && e.touches.length > 0) {
+                    return { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY };
+                }
+                return { clientX: e.clientX, clientY: e.clientY };
+            }
+            
+            // Start dragging - handle both mouse and touch
+            function startDrag(e) {
+                // Don't drag if clicking on the toggle icon or game link
+                if (e.target === timerToggleIcon || e.target.closest('.timer-toggle-icon')) {
+                    return;
+                }
+                if (e.target.closest('.dino-game-link') || e.target.closest('[data-no-drag="true"]')) {
+                    return;
+                }
+                
+                isDragging = true;
+                logoutTimerEl.classList.add('dragging');
+                
+                const coords = getClientCoords(e);
+                dragStartX = coords.clientX;
+                dragStartY = coords.clientY;
+                
+                const rect = logoutTimerEl.getBoundingClientRect();
+                timerStartX = rect.left;
+                timerStartY = rect.top;
+                
+                e.preventDefault();
+            }
+            
+            // Move timer - handle both mouse and touch
+            function moveDrag(e) {
+                if (!isDragging) return;
+                
+                const coords = getClientCoords(e);
+                const deltaX = coords.clientX - dragStartX;
+                const deltaY = coords.clientY - dragStartY;
+                
+                let newX = timerStartX + deltaX;
+                let newY = timerStartY + deltaY;
+                
+                // Keep timer within viewport bounds
+                const maxX = window.innerWidth - logoutTimerEl.offsetWidth;
+                const maxY = window.innerHeight - logoutTimerEl.offsetHeight;
+                
+                newX = Math.max(0, Math.min(newX, maxX));
+                newY = Math.max(0, Math.min(newY, maxY));
+                
+                logoutTimerEl.style.left = newX + 'px';
+                logoutTimerEl.style.top = newY + 'px';
+                
+                e.preventDefault();
+            }
+            
+            // End dragging - handle both mouse and touch
+            function endDrag(e) {
+                if (isDragging) {
+                    isDragging = false;
+                    logoutTimerEl.classList.remove('dragging');
+                    
+                    // Snap to nearest edge after dragging
+                    snapToNearestEdge();
+                    
+                    // Save position to localStorage
+                    const rect = logoutTimerEl.getBoundingClientRect();
+                    localStorage.setItem('timerPosition', JSON.stringify({
+                        left: rect.left,
+                        top: rect.top
+                    }));
+                    
+                    // Set inactive timer to fade out after 2 seconds
+                    clearTimeout(window.timerActiveTimeout);
+                    window.timerActiveTimeout = setTimeout(function() {
+                        logoutTimerEl.classList.remove('active');
+                    }, 2000);
+                }
+            }
+            
+            // Snap timer to nearest edge - enhanced version
+            function snapToNearestEdge() {
+                const rect = logoutTimerEl.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                
+                // Calculate distances to each edge
+                const distToLeft = centerX;
+                const distToRight = window.innerWidth - centerX;
+                const distToTop = centerY;
+                const distToBottom = window.innerHeight - centerY;
+                
+                // Find minimum horizontal and vertical distances
+                const minHorizontal = Math.min(distToLeft, distToRight);
+                const minVertical = Math.min(distToTop, distToBottom);
+                
+                // Remove all edge classes
+                logoutTimerEl.classList.remove('at-edge', 'edge-left', 'edge-right', 'edge-top', 'edge-bottom');
+                
+                let newLeft = rect.left;
+                let newTop = rect.top;
+                
+                // Always snap to an edge - prioritize the closest one
+                // Check if closer to left/right or top/bottom
+                if (minHorizontal < minVertical) {
+                    // Snap to left or right edge
+                    if (distToLeft < distToRight) {
+                        newLeft = 0;
+                        logoutTimerEl.classList.add('at-edge', 'edge-left');
+                    } else {
+                        newLeft = window.innerWidth - rect.width;
+                        logoutTimerEl.classList.add('at-edge', 'edge-right');
+                    }
+                    // Keep vertical position but ensure it's within bounds
+                    newTop = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
+                } else {
+                    // Snap to top or bottom edge
+                    if (distToTop < distToBottom) {
+                        newTop = 0;
+                        logoutTimerEl.classList.add('at-edge', 'edge-top');
+                    } else {
+                        newTop = window.innerHeight - rect.height;
+                        logoutTimerEl.classList.add('at-edge', 'edge-bottom');
+                    }
+                    // Keep horizontal position but ensure it's within bounds
+                    newLeft = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
+                }
+                
+                logoutTimerEl.style.left = newLeft + 'px';
+                logoutTimerEl.style.top = newTop + 'px';
+            }
+            
+            // Re-snap to edge on window resize to maintain edge position
+            let resizeTimeout;
+            window.addEventListener('resize', function() {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(function() {
+                    // Only re-snap if timer is already at an edge
+                    if (logoutTimerEl.classList.contains('at-edge')) {
+                        snapToNearestEdge();
+                        
+                        // Save new position
+                        const rect = logoutTimerEl.getBoundingClientRect();
+                        localStorage.setItem('timerPosition', JSON.stringify({
+                            left: rect.left,
+                            top: rect.top
+                        }));
+                    }
+                }, 100);
+            });
+            
+            // Make timer active (opaque) on interaction
+            function makeTimerActive() {
+                logoutTimerEl.classList.add('active');
+                clearTimeout(window.timerActiveTimeout);
+                window.timerActiveTimeout = setTimeout(function() {
+                    logoutTimerEl.classList.remove('active');
+                }, 3000); // Stay visible for 3 seconds after interaction
+            }
+            
+            // Mouse events
+            timerDragHandle.addEventListener('mousedown', startDrag);
+            document.addEventListener('mousemove', moveDrag);
+            document.addEventListener('mouseup', endDrag);
+            
+            // Touch events for mobile
+            timerDragHandle.addEventListener('touchstart', startDrag, { passive: false });
+            document.addEventListener('touchmove', moveDrag, { passive: false });
+            document.addEventListener('touchend', endDrag);
+            document.addEventListener('touchcancel', endDrag);
+            
+            // Make timer visible when interacting with it
+            logoutTimerEl.addEventListener('mouseenter', makeTimerActive);
+            logoutTimerEl.addEventListener('click', makeTimerActive);
+            logoutTimerEl.addEventListener('touchstart', makeTimerActive);
+            
+            // Restore position from localStorage
+            const savedPosition = localStorage.getItem('timerPosition');
+            if (savedPosition) {
+                try {
+                    const pos = JSON.parse(savedPosition);
+                    logoutTimerEl.style.left = pos.left + 'px';
+                    logoutTimerEl.style.top = pos.top + 'px';
+                } catch (e) {
+                    // Invalid saved position, use defaults
+                }
+            } else {
+                // Initial snap to edge on first load
+                setTimeout(snapToNearestEdge, 100);
+            }
+            
+            // Toggle timer visibility (only when clicking toggle icon)
+            timerToggleIcon.addEventListener('click', function(e) {
+                e.stopPropagation();
+                logoutTimerEl.classList.toggle('collapsed');
+                
+                // Save state to localStorage
+                const isCollapsed = logoutTimerEl.classList.contains('collapsed');
+                localStorage.setItem('timerCollapsed', isCollapsed);
+            });
+            
+            // Auto-collapse on mobile devices and restore saved state
+            function initializeTimerState() {
+                const isMobile = window.innerWidth <= 768;
+                const savedCollapsedState = localStorage.getItem('timerCollapsed');
+                
+                if (isMobile) {
+                    // On mobile, default to collapsed unless user explicitly expanded it
+                    if (savedCollapsedState === null || savedCollapsedState === 'true') {
+                        logoutTimerEl.classList.add('collapsed');
+                    }
+                } else {
+                    // On desktop, restore saved state
+                    if (savedCollapsedState === 'true') {
+                        logoutTimerEl.classList.add('collapsed');
+                    }
+                }
+            }
+            
+            // Initialize on load
+            initializeTimerState();
+            
+            // Re-check on window resize/orientation change
+            let resizeTimerState;
+            window.addEventListener('resize', function() {
+                clearTimeout(resizeTimerState);
+                resizeTimerState = setTimeout(function() {
+                    const isMobile = window.innerWidth <= 768;
+                    if (isMobile && !logoutTimerEl.classList.contains('collapsed')) {
+                        const savedState = localStorage.getItem('timerCollapsed');
+                        if (savedState !== 'false') {
+                            logoutTimerEl.classList.add('collapsed');
+                        }
+                    }
+                }, 300);
+            });
+            
+            // Start the timer
+            timerInterval = setInterval(updateTimerDisplay, 1000);
+            updateTimerDisplay();
+            
+            // Reset timer on any user activity (but not on timer itself)
+            const activityEvents = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
+            activityEvents.forEach(event => {
+                document.addEventListener(event, function(e) {
+                    // Don't reset timer if clicking on the timer itself
+                    if (!logoutTimerEl.contains(e.target)) {
+                        resetTimer();
+                    }
+                }, true);
+            });
+        })();
+    </script>
+    {% endif %}
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

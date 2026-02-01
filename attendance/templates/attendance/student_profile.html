@@ -1,0 +1,874 @@
+{% extends 'attendance/base.html' %}
+{% load static %}
+
+{% block title %}My Profile{% endblock %}
+
+{% block content %}
+<!-- Cropper.js for client-side profile picture cropping -->
+<link rel="stylesheet" href="https://unpkg.com/cropperjs@1.6.1/dist/cropper.min.css">
+<div class="row justify-content-center">
+    <div class="col-md-10">
+        <div class="card shadow-sm">
+            <div class="card-header bg-success text-white">
+                <h4 class="mb-0"><i class="bi bi-person-circle"></i> My Profile</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <!-- Profile Picture Section -->
+                    <div class="col-md-4 text-center mb-4 mb-md-0">
+                        <div class="profile-picture-container">
+                            {% if student.profile_picture %}
+                                <img src="{{ student.profile_picture.url }}?v={{ cache_buster }}" alt="Profile Picture" 
+                                     id="profile-picture-preview"
+                                     class="profile-picture img-thumbnail rounded-circle mb-3" 
+                                     style="width: 200px; height: 200px; object-fit: cover; border: 4px solid #10b981;">
+                            {% else %}
+                                <img src="{% static 'attendance/img/default_profile_picture.jpeg' %}" alt="Default Profile Picture" 
+                                     id="profile-picture-preview"
+                                     class="profile-picture img-thumbnail rounded-circle mb-3" 
+                                     style="width: 200px; height: 200px; object-fit: cover; border: 4px solid #10b981;">
+                            {% endif %}
+                        </div>
+                        
+                        <form method="POST" action="{% url 'student_profile' %}" enctype="multipart/form-data" class="mb-3">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label for="profile_picture" class="form-label">
+                                    <i class="bi bi-camera"></i> Upload Profile Picture
+                                </label>
+                                <input type="file" class="form-control" id="profile_picture" name="profile_picture" 
+                                       accept="image/jpeg,image/jpg,image/png,image/gif">
+                                <input type="hidden" name="cropped_image" id="cropped_image">
+                                <small class="form-text text-muted">Max size: 5MB. Formats: JPEG, PNG, GIF. Crop before upload.</small>
+                            </div>
+                            <button type="submit" name="upload_picture" class="btn btn-success btn-sm w-100">
+                                <i class="bi bi-upload"></i> Upload Picture
+                            </button>
+                        </form>
+                        
+                        {% if student.profile_picture %}
+                        <form method="POST" action="{% url 'student_profile' %}">
+                            {% csrf_token %}
+                            <button type="submit" name="remove_picture" class="btn btn-outline-danger btn-sm w-100"
+                                    onclick="return confirm('Are you sure you want to remove your profile picture?');">
+                                <i class="bi bi-trash"></i> Remove Picture
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Profile Information Section -->
+                    <div class="col-md-8">
+                        <!-- Personal Information Card -->
+                        <div class="info-card mb-4">
+                            <h5 class="section-title mb-3">
+                                <i class="bi bi-person-badge me-2"></i>Personal Information
+                            </h5>
+                            <form method="POST" action="{% url 'student_profile' %}">
+                                {% csrf_token %}
+                                
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label for="first_name" class="form-label fw-semibold">First Name</label>
+                                        <input type="text" class="form-control custom-input" id="first_name" name="first_name" 
+                                               value="{{ user.first_name }}" placeholder="Enter first name" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="last_name" class="form-label fw-semibold">Last Name</label>
+                                        <input type="text" class="form-control custom-input" id="last_name" name="last_name" 
+                                               value="{{ user.last_name }}" placeholder="Enter last name" required>
+                                    </div>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="email" class="form-label fw-semibold">Email Address</label>
+                                    <input type="email" class="form-control custom-input" id="email" name="email" 
+                                           value="{{ student.email }}" placeholder="your.email@example.com" required>
+                                </div>
+                                
+                                <div class="mb-4">
+                                    <label class="form-label fw-semibold d-block mb-2">Email Notifications</label>
+                                    <div class="custom-switch-wrapper">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="email_opt_in" name="email_opt_in"
+                                                   {% if student.email_opt_in %}checked{% endif %}>
+                                            <label class="form-check-label" for="email_opt_in">
+                                                Receive attendance alerts and warnings
+                                            </label>
+                                        </div>
+                                        <small class="text-muted d-block mt-1 ms-4">
+                                            <i class="bi bi-info-circle me-1"></i>Attendance reports are always sent
+                                        </small>
+                                    </div>
+                                </div>
+                                
+                                <button type="submit" name="update_profile" class="btn btn-success px-4">
+                                    <i class="bi bi-check-circle me-1"></i> Save Changes
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Account Information Card -->
+                        <div class="info-card mb-4">
+                            <h5 class="section-title mb-3">
+                                <i class="bi bi-info-circle me-2"></i>Account Information
+                            </h5>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Student ID</label>
+                                    <div class="info-field">{{ student.student_id|default:'N/A' }}</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">RFID ID</label>
+                                    <div class="info-field">{{ student.rfid_id }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Course</label>
+                                    <div class="info-field">{{ student.course.code }} - {{ student.course.name }}</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Section</label>
+                                    <div class="info-field">{{ student.section.name|default:'N/A' }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Year Level</label>
+                                    <div class="info-field">{{ student.get_year_display|default:'N/A' }}</div>
+                                </div>
+                            </div>
+                            
+                            <!-- Student Status Section -->
+                            <div class="row mb-3">
+                                <div class="col-md-12">
+                                    <label class="form-label fw-semibold text-muted">Student Status</label>
+                                    <div class="info-field mb-2">
+                                        {% if student.is_regular %}
+                                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Regular</span>
+                                        {% else %}
+                                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Irregular</span>
+                                        {% endif %}
+                                    </div>
+                                    
+                                    <div class="custom-switch-wrapper">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input student-status-toggle" type="checkbox" role="switch" 
+                                                   id="student_status_toggle" 
+                                                   {% if student.is_regular %}checked{% endif %}
+                                                   data-student-id="{{ student.id }}">
+                                            <label class="form-check-label" for="student_status_toggle">
+                                                <span id="status-label-text">
+                                                    {% if student.is_regular %}
+                                                        Enable Regular Student (section-based enrollment)
+                                                    {% else %}
+                                                        Enable Irregular Student (all subjects available)
+                                                    {% endif %}
+                                                </span>
+                                            </label>
+                                        </div>
+                                        <small class="text-muted d-block mt-1 ms-4">
+                                            <i class="bi bi-info-circle me-1"></i>
+                                            <span id="status-description">
+                                                {% if student.is_regular %}
+                                                    Regular students can only enroll in subjects assigned to their section
+                                                {% else %}
+                                                    Irregular students can enroll in all available subjects for the semester
+                                                {% endif %}
+                                            </span>
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Username</label>
+                                    <div class="info-field">{{ user.username }}</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold text-muted">Last Login</label>
+                                    <div class="info-field">{{ user.last_login|date:'M d, Y g:i A'|default:'Never' }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Security Settings Card -->
+                        <div class="info-card">
+                            <h5 class="section-title mb-3">
+                                <i class="bi bi-shield-lock me-2"></i>Security Settings
+                            </h5>
+                            <form method="POST" action="{% url 'student_profile' %}">
+                                {% csrf_token %}
+                                <div class="mb-3">
+                                    <label for="old_password" class="form-label fw-semibold">Current Password</label>
+                                    <input type="password" class="form-control custom-input" id="old_password" name="old_password" 
+                                           placeholder="Enter current password" required>
+                                </div>
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label for="new_password" class="form-label fw-semibold">New Password</label>
+                                        <input type="password" class="form-control custom-input" id="new_password" name="new_password" 
+                                               placeholder="Enter new password" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="confirm_password" class="form-label fw-semibold">Confirm Password</label>
+                                        <input type="password" class="form-control custom-input" id="confirm_password" name="confirm_password" 
+                                               placeholder="Confirm new password" required>
+                                    </div>
+                                </div>
+                                <button type="submit" name="change_password" class="btn btn-warning px-4">
+                                    <i class="bi bi-key me-1"></i> Change Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay" aria-hidden="true">
+    <div class="loading-backdrop"></div>
+    <div class="loading-content" role="status" aria-live="polite">
+        <div class="spinner-border text-success" style="width: 2.75rem; height: 2.75rem;" aria-hidden="true"></div>
+        <div class="loading-text mt-3 fw-semibold" id="loadingMessage">Processing…</div>
+    </div>
+    <button type="button" class="visually-hidden" aria-label="Close loading" onclick="document.getElementById('loadingOverlay').classList.remove('active');"></button>
+    
+    <!-- Optional progress bar placeholder; can be updated from JS if needed -->
+    <div class="loading-progress visually-hidden">
+        <div class="progress">
+            <div class="progress-bar bg-success" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
+    </div>
+    
+    <!-- Subtext for more details if needed -->
+    <div class="loading-subtext visually-hidden" id="loadingSubtext"></div>
+    
+    <!-- A11y live region for screen readers -->
+    <div class="visually-hidden" aria-live="assertive" id="loadingA11yLive">Processing…</div>
+    
+    <!-- Prevent interactions while loading -->
+    <div class="loading-scrim"></div>
+    
+    <!-- Transparent button to allow ESC-like cancel in future if needed -->
+    <div class="loading-capture"></div>
+    
+    <!-- Ensure overlay is on top -->
+    <style>
+        #loadingOverlay { display: none; }
+        #loadingOverlay.active { display: block; }
+    </style>
+</div>
+
+<!-- Cropping modal -->
+<div class="modal fade" id="cropperModal" tabindex="-1" aria-labelledby="cropperModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="cropperModalLabel"><i class="bi bi-crop"></i> Crop Profile Picture</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="ratio ratio-1x1 bg-light border rounded cropper-wrapper">
+                    <img id="cropper-image" class="img-fluid" alt="Crop preview">
+                </div>
+                <small class="text-muted d-block mt-2">
+                    <i class="bi bi-info-circle me-1"></i>Drag to adjust the crop area. Click "Save Crop" when ready, then upload.
+                </small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="bi bi-x-circle"></i> Cancel
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="cropperReset">
+                    <i class="bi bi-arrow-counterclockwise"></i> Reset
+                </button>
+                <button type="button" class="btn btn-success" id="cropperSave">
+                    <i class="bi bi-check-circle"></i> Save Crop
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/cropperjs@1.6.1/dist/cropper.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Loading helpers
+    const overlay = document.getElementById('loadingOverlay');
+    const overlayMsg = document.getElementById('loadingMessage');
+    const a11yLive = document.getElementById('loadingA11yLive');
+    
+    const showLoading = (message = 'Processing…') => {
+        if (overlayMsg) overlayMsg.textContent = message;
+        if (a11yLive) a11yLive.textContent = message;
+        overlay?.classList.add('active');
+        document.body.classList.add('loading-no-scroll');
+    };
+    const hideLoading = () => {
+        overlay?.classList.remove('active');
+        document.body.classList.remove('loading-no-scroll');
+    };
+
+    const fileInput = document.getElementById('profile_picture');
+    const hiddenCroppedInput = document.getElementById('cropped_image');
+    const cropperImage = document.getElementById('cropper-image');
+    const cropperModalEl = document.getElementById('cropperModal');
+    const cropperModal = new bootstrap.Modal(cropperModalEl, {
+        backdrop: 'static',
+        keyboard: false
+    });
+    const cropperSaveBtn = document.getElementById('cropperSave');
+    const cropperResetBtn = document.getElementById('cropperReset');
+    const previewImage = document.getElementById('profile-picture-preview');
+    const uploadForm = fileInput.closest('form');
+    
+    let cropperInstance = null;
+    let currentImageURL = '';
+    let originalFile = null;
+
+    // File validation
+    const validateFile = (file) => {
+        const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'];
+        const maxSize = 5 * 1024 * 1024; // 5MB
+
+        if (!validTypes.includes(file.type)) {
+            alert('Invalid file type. Please upload JPEG, PNG, or GIF images only.');
+            return false;
+        }
+
+        if (file.size > maxSize) {
+            alert('File size exceeds 5MB. Please choose a smaller image.');
+            return false;
+        }
+
+        return true;
+    };
+
+    // Destroy cropper instance
+    const destroyCropper = () => {
+        if (cropperInstance) {
+            cropperInstance.destroy();
+            cropperInstance = null;
+        }
+    };
+
+    // Initialize cropper
+    const initializeCropper = () => {
+        if (!cropperImage.src || cropperImage.src === window.location.href) return;
+        
+        destroyCropper();
+        
+        cropperInstance = new Cropper(cropperImage, {
+            aspectRatio: 1,
+            viewMode: 2,
+            autoCropArea: 0.8,
+            movable: true,
+            zoomable: true,
+            scalable: true,
+            rotatable: false,
+            responsive: true,
+            dragMode: 'move',
+            center: true,
+            highlight: true,
+            cropBoxMovable: true,
+            cropBoxResizable: true,
+            toggleDragModeOnDblclick: false,
+            minCropBoxWidth: 100,
+            minCropBoxHeight: 100,
+            ready() {
+                // Center the crop box when ready
+                this.cropper.crop();
+            }
+        });
+    };
+
+    // Handle file input change
+    fileInput.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        
+        // Clear previous values
+        hiddenCroppedInput.value = '';
+        
+        if (!file) {
+            currentImageURL = '';
+            return;
+        }
+
+        // Validate file
+        if (!validateFile(file)) {
+            fileInput.value = '';
+            return;
+        }
+
+        originalFile = file;
+
+        // Read and display the image
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            currentImageURL = e.target.result;
+            cropperImage.src = currentImageURL;
+        };
+        reader.onerror = () => {
+            alert('Error reading file. Please try again.');
+            fileInput.value = '';
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // Initialize cropper when image loads
+    cropperImage.addEventListener('load', () => {
+        if (currentImageURL && cropperModalEl.classList.contains('show')) {
+            initializeCropper();
+        }
+    });
+
+    // Auto-show modal when image is loaded
+    cropperImage.addEventListener('load', () => {
+        if (currentImageURL && !cropperModalEl.classList.contains('show')) {
+            cropperModal.show();
+        }
+    }, { once: false });
+
+    // Show modal when image is loaded
+    cropperImage.addEventListener('load', () => {
+        if (currentImageURL && !cropperModalEl.classList.contains('show')) {
+            cropperModal.show();
+        }
+    }, { once: false });
+
+    // Initialize cropper when modal is fully shown
+    cropperModalEl.addEventListener('shown.bs.modal', () => {
+        if (currentImageURL && cropperImage.complete) {
+            initializeCropper();
+        }
+    });
+
+    // Cleanup when modal is hidden
+    cropperModalEl.addEventListener('hidden.bs.modal', () => {
+        destroyCropper();
+        // Don't reset file input if modal was closed - allow upload without cropping
+        // Users can upload the original file or the cropped version if they saved it
+    });
+
+    // Reset cropper
+    cropperResetBtn.addEventListener('click', () => {
+        if (cropperInstance) {
+            cropperInstance.reset();
+        }
+    });
+
+    // Save cropped image
+    cropperSaveBtn.addEventListener('click', () => {
+        if (!cropperInstance) {
+            alert('Please wait for the image to load.');
+            return;
+        }
+
+        // Show loading state
+        cropperSaveBtn.disabled = true;
+        cropperSaveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
+
+        try {
+            const canvas = cropperInstance.getCroppedCanvas({
+                width: 600,
+                height: 600,
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high'
+            });
+
+            canvas.toBlob((blob) => {
+                if (!blob) {
+                    alert('Error processing image. Please try again.');
+                    cropperSaveBtn.disabled = false;
+                    cropperSaveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save Crop';
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const dataUrl = reader.result;
+                    hiddenCroppedInput.value = dataUrl;
+                    
+                    // Update preview
+                    if (previewImage) {
+                        previewImage.src = dataUrl;
+                    }
+
+                    // Reset button state
+                    cropperSaveBtn.disabled = false;
+                    cropperSaveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save Crop';
+                    
+                    // Hide modal
+                    cropperModal.hide();
+                };
+                reader.onerror = () => {
+                    alert('Error saving cropped image. Please try again.');
+                    cropperSaveBtn.disabled = false;
+                    cropperSaveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save Crop';
+                };
+                reader.readAsDataURL(blob);
+            }, 'image/jpeg', 0.92);
+        } catch (error) {
+            console.error('Cropping error:', error);
+            alert('Error cropping image. Please try again.');
+            cropperSaveBtn.disabled = false;
+            cropperSaveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save Crop';
+        }
+    });
+
+    uploadForm.addEventListener('submit', (e) => {
+        // Check if this is a profile picture upload
+        const submitButton = e.submitter;
+        const isUploadPicture = submitButton && submitButton.name === 'upload_picture';
+        
+        if (isUploadPicture) {
+            // Allow uploading without cropping; proceed if either file or cropped data is present
+            // Validate file is selected
+            if (!fileInput.files.length && !hiddenCroppedInput.value) {
+                e.preventDefault();
+                alert('Please select an image file to upload.');
+                return false;
+            }
+            // Show loading specific to upload
+            showLoading('Uploading profile picture…');
+        }
+    });
+
+    // Handle window resize
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+        if (!cropperInstance) return;
+        
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+            if (cropperInstance) {
+                cropperInstance.reset();
+            }
+        }, 250);
+    });
+
+    // Student Status Toggle Handler
+    const statusToggle = document.getElementById('student_status_toggle');
+    if (statusToggle) {
+        statusToggle.addEventListener('change', function() {
+            const isChecked = this.checked;
+            const newStatus = isChecked ? 'regular' : 'irregular';
+            const confirmMessage = isChecked 
+                ? 'Switch to Regular status?\n\nYou will only see subjects assigned to your section.'
+                : 'Switch to Irregular status?\n\nYou will see all available subjects for the semester.';
+            
+            if (confirm(confirmMessage)) {
+                // Create and submit form
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '{% url "student_profile" %}';
+                
+                // Add CSRF token
+                const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+                const csrfInput = document.createElement('input');
+                csrfInput.type = 'hidden';
+                csrfInput.name = 'csrfmiddlewaretoken';
+                csrfInput.value = csrfToken;
+                form.appendChild(csrfInput);
+                
+                // Add status input
+                const statusInput = document.createElement('input');
+                statusInput.type = 'hidden';
+                statusInput.name = 'set_regular_status';
+                statusInput.value = newStatus;
+                form.appendChild(statusInput);
+                
+                // Submit form
+                document.body.appendChild(form);
+                    showLoading('Updating student status…');
+                form.submit();
+            } else {
+                // Revert toggle if user cancels
+                this.checked = !isChecked;
+            }
+        });
+    }
+
+    // Show overlay on other form submissions with context message
+    document.querySelectorAll('form[action$="{% url "student_profile" %}"]').forEach((form) => {
+        form.addEventListener('submit', (e) => {
+            const btn = e.submitter;
+            const name = btn?.name || '';
+            let msg = 'Processing…';
+            if (name === 'update_profile') msg = 'Saving profile…';
+            else if (name === 'remove_picture') msg = 'Removing picture…';
+            else if (name === 'change_password') msg = 'Updating password…';
+            // upload_picture handled above to validate inputs first
+            if (name && name !== 'upload_picture') {
+                showLoading(msg);
+            }
+        });
+    });
+
+    // Optional: show overlay on navigation away to hint processing
+    window.addEventListener('beforeunload', () => {
+        showLoading('Loading…');
+    });
+});
+</script>
+
+<style>
+/* Student Status Toggle Buttons */
+.student-status-buttons-wrapper {
+    display: flex !important;
+    gap: 0.5rem !important;
+    margin-top: 0.75rem !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+.student-status-buttons-wrapper form {
+    flex: 1 !important;
+    display: block !important;
+}
+
+/* Profile Picture Styles */
+.profile-picture-container {
+    position: relative;
+}
+
+.profile-picture {
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.profile-picture:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Card Styles */
+.card {
+    border: none;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.card-header {
+    border-radius: 16px 16px 0 0 !important;
+    padding: 1.5rem;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+}
+
+.card-body {
+    padding: 2rem;
+    background: #f8f9fa;
+}
+
+/* Info Card Sections */
+.info-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.75rem;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e5e7eb;
+}
+
+.section-title {
+    color: #1f2937;
+    font-weight: 600;
+    font-size: 1.1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid #10b981;
+    margin-bottom: 1.25rem;
+}
+
+/* Custom Input Styles */
+.custom-input {
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.625rem 0.875rem;
+    transition: all 0.2s ease;
+    font-size: 0.95rem;
+}
+
+.custom-input:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+    outline: none;
+}
+
+.custom-input::placeholder {
+    color: #9ca3af;
+}
+
+/* Info Field (Read-only) */
+.info-field {
+    padding: 0.625rem 0.875rem;
+    background: #f3f4f6;
+    border-radius: 8px;
+    border: 1.5px solid #e5e7eb;
+    color: #374151;
+    font-size: 0.95rem;
+}
+
+/* Form Labels */
+.form-label {
+    color: #374151;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.fw-semibold {
+    font-weight: 600;
+}
+
+/* Switch Styles */
+.custom-switch-wrapper {
+    background: #f9fafb;
+    border-radius: 8px;
+    padding: 0.875rem;
+    border: 1px solid #e5e7eb;
+}
+
+.form-check-input:checked {
+    background-color: #10b981;
+    border-color: #10b981;
+}
+
+.form-check-input:focus {
+    box-shadow: 0 0 0 0.2rem rgba(16, 185, 129, 0.25);
+    border-color: #10b981;
+}
+
+/* Button Styles */
+.btn {
+    border-radius: 8px;
+    font-weight: 500;
+    padding: 0.625rem 1.25rem;
+    transition: all 0.2s ease;
+}
+
+.btn-success {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border: none;
+}
+
+.btn-success:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(16, 185, 129, 0.3);
+}
+
+.btn-warning {
+    background-color: #f59e0b;
+    border-color: #f59e0b;
+    color: white;
+}
+
+.btn-warning:hover {
+    background-color: #d97706;
+    border-color: #d97706;
+    color: white;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(245, 158, 11, 0.3);
+}
+
+.btn-outline-danger {
+    border-radius: 8px;
+}
+
+.btn-outline-danger:hover {
+    transform: translateY(-1px);
+}
+
+/* Cropper Modal */
+.cropper-wrapper {
+    min-height: 360px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f8f9fa;
+    overflow: hidden;
+    border-radius: 8px;
+}
+
+#cropper-image {
+    max-width: 100%;
+    max-height: 70vh;
+    display: block;
+    object-fit: contain;
+}
+
+.modal-header {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: white;
+}
+
+.modal-header .btn-close {
+    filter: brightness(0) invert(1);
+}
+
+/* Upload Section */
+.form-control[type="file"] {
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.5rem;
+}
+
+.form-control[type="file"]:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+}
+
+/* Responsive Adjustments */
+@media (max-width: 768px) {
+    .card-body {
+        padding: 1.5rem 1rem;
+    }
+    
+    .info-card {
+        padding: 1.25rem;
+    }
+    
+    .cropper-wrapper {
+        min-height: 260px;
+    }
+
+    #cropper-image {
+        max-height: 55vh;
+    }
+}
+
+@media (max-width: 576px) {
+    .modal-dialog.modal-lg {
+        margin: 0.75rem;
+    }
+
+    .cropper-wrapper {
+        min-height: 220px;
+    }
+
+    #cropper-image {
+        max-height: 50vh;
+    }
+    
+    .section-title {
+        font-size: 1rem;
+    }
+}
+
+/* Loading overlay styles */
+.loading-no-scroll { overflow: hidden; }
+#loadingOverlay { position: fixed; inset: 0; z-index: 2000; }
+#loadingOverlay .loading-backdrop { position: absolute; inset: 0; background: rgba(17,24,39,0.45); backdrop-filter: blur(1px); }
+#loadingOverlay .loading-content { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; border-radius: 12px; padding: 20px 28px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); min-width: 240px; }
+#loadingOverlay .loading-text { color: #065f46; }
+#loadingOverlay .loading-scrim, #loadingOverlay .loading-capture { position: absolute; inset: 0; }
+</style>
+{% endblock %}
+
