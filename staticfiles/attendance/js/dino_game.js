@@ -157,6 +157,14 @@ function showCustomAlert(title, message, details = null) {
             from { transform: translateY(-50px); opacity: 0; }
             to { transform: translateY(0); opacity: 1; }
         }
+        @keyframes slideInRight {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
     `;
     document.head.appendChild(style);
 
@@ -199,8 +207,13 @@ function showCustomAlert(title, message, details = null) {
     let allFolders = Array.isArray(cfg.folders) ? cfg.folders : [];
     const questionsApiUrl = cfg.questionsApiUrl || '/api/dino-game/questions/';
     const saveAnswerUrl = cfg.saveAnswerUrl || '/api/dino-game/save-answer/';
+    const batchSaveAnswerUrl = cfg.batchSaveAnswerUrl || '/api/dino-game/batch-save-answers/';
     const subjectsApiUrl = cfg.subjectsApiUrl || '/api/dino-game/subjects/';
     const academicYear = cfg.academicYear || '2025-2026';
+    
+    // Queue for failed answer saves with retry mechanism
+    let answerSaveQueue = [];
+    let isSavingQueue = false;
 
     // Lobby elements
     const subjectListEl = document.getElementById('dino-subject-list');
@@ -439,6 +452,19 @@ function showCustomAlert(title, message, details = null) {
         
         showScreen('game');
         startTime = Date.now();
+        
+        // Generate session key for screenshot protection
+        const sessionKey = 'quiz_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        
+        // Start screenshot protection for quiz mode
+        if (typeof window.startScreenshotProtection === 'function') {
+            window.startScreenshotProtection(sessionKey, 'quiz');
+        }
+        
+        // Start screenshot detection (mobile)
+        if (typeof window.startScreenshotDetection === 'function') {
+            window.startScreenshotDetection(sessionKey, currentSubject?.id, currentFolderId);
+        }
         
         // Save initial quiz state
         if (typeof window.saveQuizState === 'function') {
@@ -693,10 +719,62 @@ function showCustomAlert(title, message, details = null) {
             window.clearQuizState();
         }
         
-        // If timer is disabled, go to review screen; otherwise go directly to results
+        // If timer is disabled, go to review screen; otherwise save and show results
         if (!timerEnabled) {
             showReviewScreen();
         } else {
+            // Timer enabled mode - batch save all answers now
+            const savingIndicator = showPersistentIndicator('💾 Saving your answers...', 'info');
+            
+            // Stop screenshot protection when game ends
+            if (typeof window.stopScreenshotProtection === 'function') {
+                window.stopScreenshotProtection();
+            }
+            if (typeof window.stopScreenshotDetection === 'function') {
+                window.stopScreenshotDetection();
+            }
+            
+            // Calculate final total score from all answers
+            let finalScore = 0;
+            let correctCount = 0;
+            for (const answer of playerState.answers) {
+                if (answer.isCorrect) {
+                    correctCount++;
+                    finalScore += 1;  // 1 point per correct answer
+                }
+            }
+            
+            // Update playerState with final calculated values
+            playerState.score = finalScore;
+            playerState.correct = correctCount;
+            scoreEl.textContent = finalScore.toString();
+            
+            // Prepare all answers for batch save with final score
+            const answersToSave = playerState.answers.map(answer => ({
+                question_id: answer.question.id,
+                is_correct: answer.isCorrect,
+                game_score: finalScore,  // Use final total score for all answers
+                time_taken: answer.timeTaken,
+                timestamp: answer.timestamp || Date.now()
+            }));
+            
+            // Batch save all answers
+            if (answersToSave.length > 0) {
+                console.log(`✨ Batch saving ${answersToSave.length} answers at quiz completion...`);
+                const result = await batchSaveAnswers(answersToSave);
+                
+                if (result.success) {
+                    updatePersistentIndicator(savingIndicator, '✅ All answers saved!', 'success');
+                } else {
+                    updatePersistentIndicator(savingIndicator, '⚠️ Some answers may not be saved', 'warning');
+                }
+                
+                setTimeout(() => closePersistentIndicator(savingIndicator), 2000);
+            }
+            
+            // Clear backup since we successfully saved
+            clearAnswersBackup();
+            
             await buildResults();
             showScreen('results');
         }
@@ -941,14 +1019,21 @@ function showCustomAlert(title, message, details = null) {
         // Update score
         if (isCorrect) {
             playerState.correct += 1;
-            playerState.score += 100;
+            playerState.score += 1;  // 1 point per correct answer
         }
         scoreEl.textContent = playerState.score.toString();
         
-        // Save answer to backend if timer is enabled
-        if (timerEnabled) {
+        // Save answer to backend if timer is enabled OR on mobile devices
+        if (timerEnabled || isMobileDevice()) {
+            // Show save indicator on mobile
+            if (isMobileDevice() && !timerEnabled) {
+                showSaveIndicator('💾 Saving answer...', 'info');
+            }
             saveAnswerToBackend(currentQuestion.id, isCorrect, playerState.score, timeTaken);
         }
+        
+        // Auto-save quiz session after each answer
+        saveQuizSession();
         
         // Reset for next question
         currentSelectedOption = null;
@@ -1020,18 +1105,18 @@ function showCustomAlert(title, message, details = null) {
         // Calculate time taken for this question
         const timeTaken = playerState.questionStartTime ? (Date.now() - playerState.questionStartTime) / 1000 : 0;
         
-        // Store answer for review (only save to backend in review mode or when timer enabled)
+        // Store answer locally ONLY - NO network calls during quiz for smooth experience
+        // All answers will be saved in batch at the end to prevent delays and network errors
         playerState.answers.push({
             question: currentQuestion,
             selectedOption: option,
             isCorrect: isCorrect,
-            timeTaken: timeTaken
+            timeTaken: timeTaken,
+            timestamp: Date.now()
         });
-
-        // Save answer to backend only if timer is enabled (immediate submission)
-        if (timerEnabled) {
-            saveAnswerToBackend(currentQuestion.id, isCorrect, playerState.score, timeTaken);
-        }
+        
+        // Save to sessionStorage as backup to prevent data loss
+        saveAnswersToSessionStorage();
 
         // Visual feedback: Always highlight the selected option
         const optionButtons = quizOptionsEl.querySelectorAll('.dino-option-btn');
@@ -1080,13 +1165,16 @@ function showCustomAlert(title, message, details = null) {
         // Wait a moment (or skip if no feedback), then continue
         const delayTime = showAnswerFeedback ? 1200 : 300;
         
+        // Auto-save quiz session after each answer
+        saveQuizSession();
+        
         // Auto-advance after delay when timer is enabled
         if (timerEnabled || showAnswerFeedback) {
             // Auto-advance after delay
             setTimeout(() => {
                 if (isCorrect) {
                     playerState.correct += 1;
-                    playerState.score += 100;
+                    playerState.score += 1;  // 1 point per correct answer
                 }
 
                 scoreEl.textContent = playerState.score.toString();
@@ -1109,6 +1197,19 @@ function showCustomAlert(title, message, details = null) {
         if (!reviewListEl) return;
         
         reviewListEl.innerHTML = '';
+        
+        // Generate session key for screenshot protection in review mode
+        const reviewSessionKey = 'review_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        
+        // Start screenshot protection for review mode
+        if (typeof window.startScreenshotProtection === 'function') {
+            window.startScreenshotProtection(reviewSessionKey, 'review');
+        }
+        
+        // Start screenshot detection in review mode
+        if (typeof window.startScreenshotDetection === 'function') {
+            window.startScreenshotDetection(reviewSessionKey, currentSubject?.id, currentFolderId);
+        }
         
         // Show time taken
         if (reviewTimeEl) {
@@ -1192,25 +1293,81 @@ function showCustomAlert(title, message, details = null) {
     }
     
     async function submitReviewAnswers() {
+        // Show saving indicator
+        const savingIndicator = showPersistentIndicator('💾 Submitting your answers...', 'info');
+        
+        // Stop screenshot protection when submitting answers
+        if (typeof window.stopScreenshotProtection === 'function') {
+            window.stopScreenshotProtection();
+        }
+        
+        // Stop screenshot detection
+        if (typeof window.stopScreenshotDetection === 'function') {
+            window.stopScreenshotDetection();
+        }
+        
         // Calculate final score and correct answers
         playerState.score = 0;
         playerState.correct = 0;
         
-        // Save all answers to backend
+        // First pass: calculate total score
         for (const answer of playerState.answers) {
             if (answer.isCorrect) {
                 playerState.correct += 1;
-                playerState.score += 100;
+                playerState.score += 1;  // 1 point per correct answer
             }
-            
-            // Save to backend
-            await saveAnswerToBackend(
-                answer.question.id,
-                answer.isCorrect,
-                playerState.score,
-                answer.timeTaken
-            );
         }
+        
+        // Store final score for use in all answers
+        const finalScore = playerState.score;
+        
+        // Second pass: prepare all answers for batch save with final score
+        const answersToSave = playerState.answers.map(answer => ({
+            question_id: answer.question.id,
+            is_correct: answer.isCorrect,
+            game_score: finalScore,  // Use final total score for all answers
+            time_taken: answer.timeTaken,
+            timestamp: answer.timestamp || Date.now()
+        }));
+        
+        // Use batch save for better performance and reliability
+        if (answersToSave.length > 0) {
+            console.log(`✨ Batch saving ${answersToSave.length} answers...`);
+            updatePersistentIndicator(savingIndicator, `💾 Saving ${answersToSave.length} answers...`, 'info');
+            
+            const result = await batchSaveAnswers(answersToSave);
+            
+            if (!result.success) {
+                console.error('Batch save failed, trying individual saves...');
+                updatePersistentIndicator(savingIndicator, '🔄 Retrying...', 'warning');
+                
+                // Fall back to individual saves with progress
+                let saved = 0;
+                for (const answerData of answersToSave) {
+                    const success = await saveAnswerToBackend(
+                        answerData.question_id,
+                        answerData.is_correct,
+                        answerData.game_score,
+                        answerData.time_taken
+                    );
+                    if (success) {
+                        saved++;
+                        updatePersistentIndicator(savingIndicator, `💾 Saved ${saved}/${answersToSave.length}...`, 'info');
+                    }
+                }
+                
+                if (saved === answersToSave.length) {
+                    updatePersistentIndicator(savingIndicator, '✅ All answers saved!', 'success');
+                } else {
+                    updatePersistentIndicator(savingIndicator, `⚠️ Saved ${saved}/${answersToSave.length}`, 'warning');
+                }
+            } else {
+                updatePersistentIndicator(savingIndicator, '✅ All answers saved successfully!', 'success');
+            }
+        }
+        
+        // Close indicator after delay
+        setTimeout(() => closePersistentIndicator(savingIndicator), 2000);
         
         // Update score display
         scoreEl.textContent = playerState.score.toString();
@@ -1218,12 +1375,85 @@ function showCustomAlert(title, message, details = null) {
         // Clear saved review session since we're submitting
         await clearReviewSession();
         
+        // Clear backup since we successfully submitted
+        clearAnswersBackup();
+        
         // Show results
         await buildResults();
         showScreen('results');
     }
 
-    async function saveAnswerToBackend(questionId, isCorrect, score, timeTaken) {
+    // Save answers to sessionStorage as backup (no network call)
+    function saveAnswersToSessionStorage() {
+        try {
+            const backupData = {
+                answers: playerState.answers,
+                score: playerState.score,
+                correct: playerState.correct,
+                totalQuestions: playerState.totalQuestions,
+                questionIndex: playerState.questionIndex,
+                timestamp: Date.now(),
+                subject_id: currentSubject?.id,
+                folder_id: currentFolderId
+            };
+            sessionStorage.setItem('quiz_answers_backup', JSON.stringify(backupData));
+            console.log(`💾 Backed up ${playerState.answers.length} answers to sessionStorage`);
+        } catch (e) {
+            console.warn('Failed to save answers to sessionStorage:', e);
+        }
+    }
+    
+    // Restore answers from sessionStorage if available
+    function restoreAnswersFromSessionStorage() {
+        try {
+            const backupData = sessionStorage.getItem('quiz_answers_backup');
+            if (backupData) {
+                const data = JSON.parse(backupData);
+                // Check if backup is recent (within 2 hours)
+                if (Date.now() - data.timestamp < 2 * 60 * 60 * 1000) {
+                    playerState.answers = data.answers || [];
+                    playerState.score = data.score || 0;
+                    playerState.correct = data.correct || 0;
+                    playerState.totalQuestions = data.totalQuestions || 0;
+                    playerState.questionIndex = data.questionIndex || 0;
+                    console.log(`✅ Restored ${playerState.answers.length} answers from backup`);
+                    return true;
+                }
+            }
+        } catch (e) {
+            console.warn('Failed to restore answers:', e);
+        }
+        return false;
+    }
+    
+    // Clear sessionStorage backup
+    function clearAnswersBackup() {
+        try {
+            sessionStorage.removeItem('quiz_answers_backup');
+            console.log('🗑️ Cleared answers backup');
+        } catch (e) {
+            console.warn('Failed to clear backup:', e);
+        }
+    }
+
+    async function saveAnswerToBackend(questionId, isCorrect, score, timeTaken, retryCount = 0) {
+        const maxRetries = 3;
+        const answerData = {
+            question_id: questionId,
+            is_correct: isCorrect,
+            game_score: score,
+            time_taken: timeTaken,
+            timestamp: Date.now()
+        };
+        
+        // Save to sessionStorage as backup immediately
+        try {
+            const backupKey = `answer_backup_${currentSubject?.id}_${questionId}_${Date.now()}`;
+            sessionStorage.setItem(backupKey, JSON.stringify(answerData));
+        } catch (e) {
+            console.warn('Failed to save answer to sessionStorage:', e);
+        }
+        
         try {
             const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
             const response = await fetch(saveAnswerUrl, {
@@ -1232,19 +1462,227 @@ function showCustomAlert(title, message, details = null) {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken || ''
                 },
-                body: JSON.stringify({
-                    question_id: questionId,
-                    is_correct: isCorrect,
-                    game_score: score,
-                    time_taken: timeTaken
-                })
+                body: JSON.stringify(answerData)
             });
             
-            if (!response.ok) {
-                console.error('Failed to save answer:', await response.text());
+            if (response.ok) {
+                const data = await response.json();
+                console.log('✅ Answer saved successfully:', questionId);
+                
+                // Show save indicator on mobile
+                if (isMobileDevice() && retryCount === 0) {
+                    showSaveIndicator('💾 Answer saved', 'success');
+                }
+                
+                // Process any queued answers on successful save
+                if (answerSaveQueue.length > 0 && !isSavingQueue) {
+                    processAnswerSaveQueue();
+                }
+                
+                return true;
+            } else {
+                throw new Error('Server returned error: ' + response.status);
             }
         } catch (error) {
-            console.error('Error saving answer:', error);
+            console.error(`Error saving answer (attempt ${retryCount + 1}/${maxRetries}):`, error);
+            
+            // Retry logic
+            if (retryCount < maxRetries) {
+                const delay = Math.min(1000 * Math.pow(2, retryCount), 5000); // Exponential backoff
+                console.log(`Retrying in ${delay}ms...`);
+                
+                if (isMobileDevice()) {
+                    showSaveIndicator('🔄 Retrying save...', 'warning');
+                }
+                
+                await new Promise(resolve => setTimeout(resolve, delay));
+                return await saveAnswerToBackend(questionId, isCorrect, score, timeTaken, retryCount + 1);
+            } else {
+                // Max retries exceeded, add to queue
+                console.error('Max retries exceeded, adding to queue');
+                answerSaveQueue.push(answerData);
+                
+                if (isMobileDevice()) {
+                    showSaveIndicator('⚠️ Will retry later', 'error');
+                    // Update connection status bar to show queue
+                    updateConnectionStatusBar();
+                }
+                
+                // Try to save queue to localStorage for persistence
+                try {
+                    localStorage.setItem('answer_save_queue', JSON.stringify(answerSaveQueue));
+                } catch (e) {
+                    console.warn('Failed to persist answer queue:', e);
+                }
+                
+                return false;
+            }
+        }
+    }
+    
+    // Batch save multiple answers at once
+    async function batchSaveAnswers(answers) {
+        if (!answers || answers.length === 0) {
+            return { success: true, saved: 0 };
+        }
+        
+        try {
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+            const response = await fetch(batchSaveAnswerUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken || ''
+                },
+                body: JSON.stringify({ answers })
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                console.log(`✅ Batch saved ${data.saved_count} of ${data.total_count} answers`);
+                
+                if (isMobileDevice()) {
+                    showSaveIndicator(`💾 Saved ${data.saved_count} answers`, 'success');
+                }
+                
+                return {
+                    success: true,
+                    saved: data.saved_count,
+                    total: data.total_count,
+                    failed: data.failed_answers || []
+                };
+            } else {
+                throw new Error('Batch save failed: ' + response.status);
+            }
+        } catch (error) {
+            console.error('Error in batch save:', error);
+            if (isMobileDevice()) {
+                showSaveIndicator('⚠️ Batch save failed', 'error');
+            }
+            return { success: false, saved: 0, error };
+        }
+    }
+    
+    // Process queued answer saves
+    async function processAnswerSaveQueue() {
+        if (isSavingQueue || answerSaveQueue.length === 0) {
+            return;
+        }
+        
+        isSavingQueue = true;
+        console.log(`Processing ${answerSaveQueue.length} queued answer saves...`);
+        
+        // Show mobile indicator for queue processing
+        if (isMobileDevice() && answerSaveQueue.length > 0) {
+            showSaveIndicator(`📤 Syncing ${answerSaveQueue.length} answer${answerSaveQueue.length > 1 ? 's' : ''}...`, 'info');
+        }
+        
+        const queueCopy = [...answerSaveQueue];
+        answerSaveQueue = [];
+        
+        // Use batch save if there are 3 or more answers
+        if (queueCopy.length >= 3) {
+            console.log('Using batch save for queue processing');
+            const result = await batchSaveAnswers(queueCopy);
+            
+            if (!result.success) {
+                // If batch save completely failed, add all back to queue
+                answerSaveQueue.push(...queueCopy);
+                if (isMobileDevice()) {
+                    showSaveIndicator('⚠️ Sync failed - will retry', 'error');
+                }
+            } else if (result.failed && result.failed.length > 0) {
+                // If some failed, add those back to queue
+                const failedAnswers = result.failed.map(f => f.answer);
+                answerSaveQueue.push(...failedAnswers);
+                if (isMobileDevice()) {
+                    showSaveIndicator(`✅ ${result.saved}/${result.total} synced`, 'warning');
+                }
+            } else {
+                // All succeeded
+                if (isMobileDevice()) {
+                    showSaveIndicator(`✅ All ${result.saved} answers synced`, 'success');
+                }
+            }
+        } else {
+            // Process one by one for small queues
+            let successCount = 0;
+            for (const answerData of queueCopy) {
+                try {
+                    const success = await saveAnswerToBackend(
+                        answerData.question_id,
+                        answerData.is_correct,
+                        answerData.game_score,
+                        answerData.time_taken,
+                        0 // Reset retry count for queued items
+                    );
+                    
+                    if (success) {
+                        successCount++;
+                    } else {
+                        // Will be re-added to queue by saveAnswerToBackend
+                        console.log('Failed to save queued answer:', answerData.question_id);
+                    }
+                    
+                    // Small delay between saves to avoid overwhelming server
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                } catch (error) {
+                    console.error('Error processing queued answer:', error);
+                    answerSaveQueue.push(answerData); // Re-add to queue
+                }
+            }
+            
+            // Show result for individual processing
+            if (isMobileDevice() && queueCopy.length > 0) {
+                if (successCount === queueCopy.length) {
+                    showSaveIndicator(`✅ All ${successCount} answers synced`, 'success');
+                } else if (successCount > 0) {
+                    showSaveIndicator(`⚠️ ${successCount}/${queueCopy.length} synced`, 'warning');
+                } else {
+                    showSaveIndicator('❌ Sync failed - will retry', 'error');
+                }
+            }
+        }
+        
+        // Update localStorage with remaining queue
+        try {
+            if (answerSaveQueue.length > 0) {
+                localStorage.setItem('answer_save_queue', JSON.stringify(answerSaveQueue));
+            } else {
+                localStorage.removeItem('answer_save_queue');
+            }
+        } catch (e) {
+            console.warn('Failed to update answer queue:', e);
+        }
+        
+        // Update connection status bar after queue processing
+        if (isMobileDevice()) {
+            updateConnectionStatusBar();
+        }
+        
+        isSavingQueue = false;
+    }
+    
+    // Restore answer save queue from localStorage on page load
+    function restoreAnswerSaveQueue() {
+        try {
+            const savedQueue = localStorage.getItem('answer_save_queue');
+            if (savedQueue) {
+                answerSaveQueue = JSON.parse(savedQueue);
+                console.log(`Restored ${answerSaveQueue.length} queued answer saves`);
+                
+                // Update connection status bar to show queue
+                if (isMobileDevice() && answerSaveQueue.length > 0) {
+                    updateConnectionStatusBar();
+                }
+                
+                if (answerSaveQueue.length > 0) {
+                    // Process queue after a short delay
+                    setTimeout(() => processAnswerSaveQueue(), 2000);
+                }
+            }
+        } catch (e) {
+            console.warn('Failed to restore answer queue:', e);
         }
     }
 
@@ -1279,6 +1717,9 @@ function showCustomAlert(title, message, details = null) {
         
         // Call API to complete quiz and update attempts
         await completeQuiz();
+        
+        // Clear saved quiz session since quiz is complete
+        await clearQuizSession();
     }
     
     async function completeQuiz() {
@@ -1386,6 +1827,14 @@ function showCustomAlert(title, message, details = null) {
             }
             
             console.log('✓ Starting quiz with subject:', currentSubject);
+            
+            // On mobile, add history entry for better back button handling
+            if (isMobileDevice()) {
+                // Push a state entry so back button can be handled
+                history.pushState({ screen: 'game', quiz: true }, '', window.location.href);
+                console.log('📱 Mobile: Added history state for quiz');
+            }
+            
             startGame();
         });
     }
@@ -1593,11 +2042,117 @@ function showCustomAlert(title, message, details = null) {
                (window.innerWidth <= 768);
     }
     
+    // Monitor network connection status on mobile
+    let isOnline = navigator.onLine;
+    let networkStatusIndicatorShown = false;
+    
+    // Show/update persistent connection status bar for mobile
+    function updateConnectionStatusBar() {
+        if (!isMobileDevice()) return;
+        
+        const existingBar = document.getElementById('connection-status-bar');
+        
+        if (!isOnline || answerSaveQueue.length > 0) {
+            // Show status bar
+            let bar = existingBar;
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.id = 'connection-status-bar';
+                bar.style.cssText = `
+                    position: fixed;
+                    bottom: 0;
+                    left: 0;
+                    right: 0;
+                    background: ${!isOnline ? '#f59e0b' : '#3b82f6'};
+                    color: white;
+                    padding: 8px 16px;
+                    text-align: center;
+                    font-size: 13px;
+                    font-weight: 600;
+                    z-index: 9999;
+                    box-shadow: 0 -2px 8px rgba(0,0,0,0.1);
+                    animation: slideUp 0.3s ease;
+                `;
+                document.body.appendChild(bar);
+                
+                // Add slideUp animation
+                const style = document.createElement('style');
+                style.textContent = `
+                    @keyframes slideUp {
+                        from { transform: translateY(100%); }
+                        to { transform: translateY(0); }
+                    }
+                `;
+                document.head.appendChild(style);
+            }
+            
+            // Update bar content and color
+            if (!isOnline) {
+                bar.style.background = '#f59e0b';
+                bar.textContent = `📴 Offline${answerSaveQueue.length > 0 ? ` - ${answerSaveQueue.length} answer${answerSaveQueue.length > 1 ? 's' : ''} pending` : ''}`;
+            } else if (answerSaveQueue.length > 0) {
+                bar.style.background = '#3b82f6';
+                bar.innerHTML = `📤 Syncing ${answerSaveQueue.length} answer${answerSaveQueue.length > 1 ? 's' : ''}... <span style="animation: pulse 1.5s infinite;">●</span>`;
+            }
+        } else if (existingBar) {
+            // Remove bar when online and queue is empty
+            existingBar.style.animation = 'slideDown 0.3s ease';
+            setTimeout(() => existingBar.remove(), 300);
+        }
+    }
+    
+    if (isMobileDevice()) {
+        // Initial status check
+        updateConnectionStatusBar();
+        
+        window.addEventListener('online', () => {
+            isOnline = true;
+            updateConnectionStatusBar();
+            showSaveIndicator('🌐 Back online', 'success');
+            // Process any queued saves
+            if (answerSaveQueue.length > 0) {
+                setTimeout(() => {
+                    processAnswerSaveQueue();
+                    // Update bar after processing
+                    setTimeout(() => updateConnectionStatusBar(), 500);
+                }, 1000);
+            }
+        });
+        
+        window.addEventListener('offline', () => {
+            isOnline = false;
+            updateConnectionStatusBar();
+            showSaveIndicator('📴 Offline - answers will be saved when reconnected', 'warning');
+        });
+        
+        // Periodically update connection status bar
+        setInterval(updateConnectionStatusBar, 2000);
+    }
+    
     // Show mobile-friendly save indicator
     function showSaveIndicator(message = '💾 Saved', type = 'success') {
         // Remove existing indicator
         const existing = document.getElementById('mobile-save-indicator');
         if (existing) existing.remove();
+        
+        // Determine background color based on type
+        let bgColor;
+        switch(type) {
+            case 'success':
+                bgColor = '#10b981'; // green
+                break;
+            case 'error':
+                bgColor = '#ef4444'; // red
+                break;
+            case 'warning':
+                bgColor = '#f59e0b'; // amber
+                break;
+            case 'info':
+                bgColor = '#3b82f6'; // blue
+                break;
+            default:
+                bgColor = '#10b981';
+        }
         
         const indicator = document.createElement('div');
         indicator.id = 'mobile-save-indicator';
@@ -1605,7 +2160,7 @@ function showCustomAlert(title, message, details = null) {
             position: fixed;
             top: 20px;
             right: 20px;
-            background: ${type === 'success' ? '#10b981' : '#ef4444'};
+            background: ${bgColor};
             color: white;
             padding: 12px 20px;
             border-radius: 8px;
@@ -1619,10 +2174,11 @@ function showCustomAlert(title, message, details = null) {
         indicator.textContent = message;
         document.body.appendChild(indicator);
         
-        // Auto-remove after 3 seconds
+        // Auto-remove after 3 seconds (info type stays shorter)
+        const duration = type === 'info' ? 2000 : 3000;
         setTimeout(() => {
             indicator.remove();
-        }, 3000);
+        }, duration);
     }
     
     // Generate unique session key for review sessions
@@ -1697,6 +2253,79 @@ function showCustomAlert(title, message, details = null) {
             }
         } catch (error) {
             console.error('Error saving review session:', error);
+            if (isMobileDevice()) {
+                showSaveIndicator('⚠️ Network error', 'error');
+            }
+        }
+    }
+    
+    // Save active quiz session for auto-save and recovery
+    async function saveQuizSession() {
+        if (!currentSubject || !questionBank || questionBank.length === 0) {
+            console.log('No quiz data to save');
+            return;
+        }
+        
+        try {
+            const sessionKey = getSessionKey();
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+            
+            const quizData = {
+                subject_id: currentSubject.id,
+                folder_id: currentFolderId || null,
+                session_key: sessionKey,
+                answers_data: playerState.answers,
+                player_state: {
+                    score: playerState.score,
+                    correct: playerState.correct,
+                    totalQuestions: playerState.totalQuestions,
+                    questionIndex: playerState.questionIndex
+                },
+                timer_data: {
+                    timeElapsed: timeEl.textContent,
+                    timerEnabled: timerEnabled,
+                    showAnswerFeedback: showAnswerFeedback
+                },
+                question_bank: questionBank,
+                used_question_ids: usedQuestionIds,
+                current_question_index: playerState.questionIndex
+            };
+            
+            // Save to sessionStorage as fallback (for offline/network issues)
+            try {
+                sessionStorage.setItem('quiz_session_backup', JSON.stringify(quizData));
+            } catch (e) {
+                console.warn('Failed to save to sessionStorage:', e);
+            }
+            
+            const response = await fetch('/api/dino-game/save-quiz-session/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken || ''
+                },
+                body: JSON.stringify(quizData)
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                // Store session key in localStorage for retrieval
+                localStorage.setItem('quiz_session_key', data.session_key);
+                console.log('✅ Quiz session auto-saved:', data.session_key);
+                
+                // Show mobile-friendly indicator on first save
+                if (isMobileDevice() && !sessionStorage.getItem('quiz_save_indicator_shown')) {
+                    showSaveIndicator('💾 Auto-saving progress');
+                    sessionStorage.setItem('quiz_save_indicator_shown', 'true');
+                }
+            } else {
+                console.error('Failed to save quiz session:', await response.text());
+                if (isMobileDevice()) {
+                    showSaveIndicator('⚠️ Save failed', 'error');
+                }
+            }
+        } catch (error) {
+            console.error('Error saving quiz session:', error);
             if (isMobileDevice()) {
                 showSaveIndicator('⚠️ Network error', 'error');
             }
@@ -1862,6 +2491,308 @@ function showCustomAlert(title, message, details = null) {
         }
     }
     
+    // Restore active quiz session from backend
+    async function restoreQuizSession() {
+        const sessionKey = localStorage.getItem('quiz_session_key');
+        if (!sessionKey) {
+            console.log('No saved quiz session found');
+            return false;
+        }
+        
+        try {
+            const response = await fetch(`/api/dino-game/get-review-session/?session_key=${encodeURIComponent(sessionKey)}`);
+            
+            if (!response.ok) {
+                if (response.status === 404 || response.status === 410) {
+                    // Session not found or expired
+                    localStorage.removeItem('quiz_session_key');
+                    sessionStorage.removeItem('quiz_session_backup');
+                    console.log('Quiz session expired or not found');
+                }
+                return false;
+            }
+            
+            const data = await response.json();
+            
+            // Check if it's an active quiz session
+            if (!data.is_active_quiz) {
+                console.log('Not an active quiz session');
+                return false;
+            }
+            
+            // Restore subject
+            currentSubject = subjectCategories.find(s => s.id === data.subject_id);
+            currentFolderId = data.folder_id || '';
+            
+            // Restore question bank and used IDs
+            if (data.question_bank) {
+                questionBank = data.question_bank;
+                usedQuestionIds = data.used_question_ids || [];
+            }
+            
+            // Restore player state
+            if (data.player_state) {
+                Object.assign(playerState, data.player_state);
+            }
+            
+            // IMPORTANT: Restore current question index from backend
+            // This ensures we continue from the correct question after refresh
+            if (data.current_question_index !== undefined) {
+                playerState.questionIndex = data.current_question_index;
+                console.log('✅ Restored question index:', playerState.questionIndex);
+            }
+            
+            // Restore answers
+            if (data.answers_data && data.answers_data.length > 0) {
+                playerState.answers = data.answers_data;
+            }
+            
+            // Restore timer data
+            if (data.timer_data) {
+                timerEnabled = data.timer_data.timerEnabled;
+                showAnswerFeedback = data.timer_data.showAnswerFeedback;
+                if (data.timer_data.timeElapsed) {
+                    timeEl.textContent = data.timer_data.timeElapsed;
+                }
+            }
+            
+            // Update UI
+            scoreEl.textContent = playerState.score.toString();
+            questionCountEl.textContent = playerState.questionIndex + '/' + MAX_QUESTIONS;
+            
+            console.log('✅ Quiz session restored successfully');
+            
+            // Show mobile notification
+            if (isMobileDevice()) {
+                showSaveIndicator('✅ Quiz restored', 'success');
+            }
+            
+            return true;
+        } catch (error) {
+            console.error('Error restoring quiz session:', error);
+            return false;
+        }
+    }
+    
+    // Clear quiz session from backend
+    async function clearQuizSession() {
+        const sessionKey = localStorage.getItem('quiz_session_key');
+        
+        // Clear sessionStorage backup regardless
+        try {
+            sessionStorage.removeItem('quiz_session_backup');
+            sessionStorage.removeItem('quiz_save_indicator_shown');
+        } catch (e) {
+            console.warn('Failed to clear sessionStorage:', e);
+        }
+        
+        if (!sessionKey) return;
+        
+        try {
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+            
+            const response = await fetch('/api/dino-game/clear-review-session/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken || ''
+                },
+                body: JSON.stringify({ session_key: sessionKey })
+            });
+            
+            if (response.ok) {
+                localStorage.removeItem('quiz_session_key');
+                console.log('✅ Quiz session cleared successfully');
+            }
+        } catch (error) {
+            console.error('Error clearing quiz session:', error);
+        }
+    }
+    
+    // Show notification to user about recovered quiz session
+    function showQuizRecoveryNotification() {
+        // Create modal overlay
+        const overlay = document.createElement('div');
+        overlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            animation: fadeIn 0.3s ease;
+        `;
+
+        // Create modal box
+        const modal = document.createElement('div');
+        modal.style.cssText = `
+            background: white;
+            border-radius: 20px;
+            padding: 0;
+            max-width: 550px;
+            width: 90%;
+            box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4);
+            animation: slideIn 0.3s ease;
+            overflow: hidden;
+        `;
+
+        // Create header
+        const header = document.createElement('div');
+        header.style.cssText = `
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 32px 24px;
+            text-align: center;
+        `;
+        
+        const icon = document.createElement('div');
+        icon.innerHTML = '💾';
+        icon.style.cssText = `
+            font-size: 64px;
+            margin-bottom: 16px;
+        `;
+        
+        const title = document.createElement('h2');
+        title.textContent = 'Quiz Session Recovered!';
+        title.style.cssText = `
+            color: white;
+            margin: 0;
+            font-size: 28px;
+            font-weight: 700;
+        `;
+        
+        header.appendChild(icon);
+        header.appendChild(title);
+
+        // Create body
+        const body = document.createElement('div');
+        body.style.cssText = `
+            padding: 32px 24px;
+            color: #333;
+        `;
+
+        const message = document.createElement('p');
+        message.innerHTML = `
+            We found a saved quiz session with <strong>${playerState.answers.length} answered questions</strong>. 
+            Would you like to continue where you left off, or start a new quiz?
+        `;
+        message.style.cssText = `
+            font-size: 17px;
+            line-height: 1.6;
+            margin: 0 0 24px 0;
+            color: #555;
+            text-align: center;
+        `;
+        body.appendChild(message);
+        
+        const info = document.createElement('div');
+        info.style.cssText = `
+            background: #f8f9fa;
+            padding: 16px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            border-left: 4px solid #667eea;
+        `;
+        info.innerHTML = `
+            <div style="margin: 8px 0;"><strong>Subject:</strong> ${currentSubject ? currentSubject.name : 'Unknown'}</div>
+            <div style="margin: 8px 0;"><strong>Progress:</strong> ${playerState.questionIndex}/${MAX_QUESTIONS} questions</div>
+            <div style="margin: 8px 0;"><strong>Score:</strong> ${playerState.score} points</div>
+        `;
+        body.appendChild(info);
+
+        // Create buttons container
+        const buttonsContainer = document.createElement('div');
+        buttonsContainer.style.cssText = `
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        `;
+
+        // Continue button
+        const continueBtn = document.createElement('button');
+        continueBtn.textContent = '▶️ Continue Quiz';
+        continueBtn.style.cssText = `
+            flex: 1;
+            padding: 16px 24px;
+            font-size: 18px;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        `;
+        continueBtn.onmouseover = () => {
+            continueBtn.style.transform = 'translateY(-2px)';
+            continueBtn.style.boxShadow = '0 8px 16px rgba(102, 126, 234, 0.4)';
+        };
+        continueBtn.onmouseout = () => {
+            continueBtn.style.transform = '';
+            continueBtn.style.boxShadow = '';
+        };
+        continueBtn.onclick = () => {
+            document.body.removeChild(overlay);
+            // Resume quiz from where we left off
+            showScreen('game');
+            
+            // Restart timer
+            if (gameTimerId) clearInterval(gameTimerId);
+            gameTimerId = setInterval(updateTimer, 1000);
+            
+            // Show next question
+            beginQuestion();
+        };
+
+        // Start Fresh button
+        const startFreshBtn = document.createElement('button');
+        startFreshBtn.textContent = '🔄 Start Fresh';
+        startFreshBtn.style.cssText = `
+            flex: 1;
+            padding: 16px 24px;
+            font-size: 18px;
+            font-weight: 600;
+            color: #667eea;
+            background: white;
+            border: 2px solid #667eea;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        `;
+        startFreshBtn.onmouseover = () => {
+            startFreshBtn.style.transform = 'translateY(-2px)';
+            startFreshBtn.style.background = '#f8f9fa';
+        };
+        startFreshBtn.onmouseout = () => {
+            startFreshBtn.style.transform = '';
+            startFreshBtn.style.background = 'white';
+        };
+        startFreshBtn.onclick = async () => {
+            document.body.removeChild(overlay);
+            // Clear saved session
+            await clearQuizSession();
+            // Reset and start fresh
+            resetState();
+            initializeCurrentSubject();
+            if (currentSubject) {
+                updateFolderList(currentSubject.id);
+            }
+            showScreen('lobby');
+        };
+
+        buttonsContainer.appendChild(continueBtn);
+        buttonsContainer.appendChild(startFreshBtn);
+        body.appendChild(buttonsContainer);
+
+        modal.appendChild(header);
+        modal.appendChild(body);
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+    }
+    
     // Save game state to localStorage
     function saveGameState() {
         const state = {
@@ -1897,16 +2828,23 @@ function showCustomAlert(title, message, details = null) {
             
             const state = JSON.parse(saved);
             
-            // Check if state is recent (within 2 hours)
-            const twoHours = 2 * 60 * 60 * 1000;
-            if (Date.now() - state.timestamp > twoHours) {
+            // Check if state is recent (within 2 hours, or 4 hours on mobile for better experience)
+            const expiryTime = isMobileDevice() ? (4 * 60 * 60 * 1000) : (2 * 60 * 60 * 1000);
+            if (Date.now() - state.timestamp > expiryTime) {
                 console.log('Game state expired');
                 clearGameState();
                 return false;
             }
             
+            // On mobile, restore even from lobby if recent (within 30 minutes)
+            const recentTime = 30 * 60 * 1000;
+            const isRecent = (Date.now() - state.timestamp) < recentTime;
+            
             // Only restore if user was actively in game or review mode
-            if (!state.activeScreen || (state.activeScreen !== 'game' && state.activeScreen !== 'review')) {
+            // OR on mobile if state is very recent (handles quick back navigation)
+            if (!state.activeScreen || 
+                (state.activeScreen !== 'game' && state.activeScreen !== 'review' && 
+                 !(isMobileDevice() && isRecent && questionBank.length > 0))) {
                 console.log('No active quiz to restore');
                 return false;
             }
@@ -1940,10 +2878,15 @@ function showCustomAlert(title, message, details = null) {
             }
             
             // IMPORTANT: Skip lobby and go directly to the active screen
-            showScreen(state.activeScreen);
+            // Force game screen on mobile even if state says lobby (for back button handling)
+            const targetScreen = (isMobileDevice() && state.activeScreen === 'lobby' && questionBank.length > 0) 
+                ? 'game' 
+                : state.activeScreen;
+            
+            showScreen(targetScreen);
             
             // If in game screen, restore current question and continue
-            if (state.activeScreen === 'game') {
+            if (targetScreen === 'game' || state.activeScreen === 'game') {
                 if (currentQuestion) {
                     displayCurrentQuestion();
                     
@@ -1957,7 +2900,7 @@ function showCustomAlert(title, message, details = null) {
                     beginQuestion();
                 }
                 
-                console.log('Game resumed at question', playerState.questionIndex + 1, 'of', MAX_QUESTIONS);
+                console.log('📱 Game resumed at question', playerState.questionIndex + 1, 'of', MAX_QUESTIONS);
             } 
             // If in review screen, restore the review display
             else if (state.activeScreen === 'review') {
@@ -2015,6 +2958,78 @@ function showCustomAlert(title, message, details = null) {
         }
     }, 3000); // Save every 3 seconds
     
+    // Mobile-specific: Save state when page visibility changes (back button, tab switch, etc.)
+    if (isMobileDevice()) {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // User navigated away or minimized - save state immediately
+                const gameScreen = screens['game'];
+                const reviewScreen = screens['review'];
+                if (gameScreen?.classList.contains('active')) {
+                    saveGameState();
+                    saveQuizSession();
+                    console.log('📱 Mobile: State saved on visibility change');
+                } else if (reviewScreen?.classList.contains('active')) {
+                    saveReviewSession();
+                    console.log('📱 Mobile: Review state saved on visibility change');
+                }
+            } else {
+                // User came back - state will auto-restore on load
+                console.log('📱 Mobile: Page visible again');
+                // Update connection status bar if needed
+                if (typeof updateConnectionStatusBar === 'function') {
+                    updateConnectionStatusBar();
+                }
+            }
+        });
+        
+        // Save state before page unload on mobile
+        window.addEventListener('beforeunload', () => {
+            const gameScreen = screens['game'];
+            const reviewScreen = screens['review'];
+            if (gameScreen?.classList.contains('active')) {
+                saveGameState();
+                saveQuizSession();
+            } else if (reviewScreen?.classList.contains('active')) {
+                saveReviewSession();
+            }
+        });
+        
+        // Save state on mobile back button (popstate)
+        window.addEventListener('popstate', (event) => {
+            console.log('📱 Mobile: Back button pressed', event.state);
+            
+            const gameScreen = screens['game'];
+            const reviewScreen = screens['review'];
+            
+            // Save current state before handling back
+            if (gameScreen?.classList.contains('active')) {
+                saveGameState();
+                saveQuizSession();
+                console.log('📱 Mobile: State saved on back button');
+                
+                // Prevent actual navigation - keep user on quiz
+                event.preventDefault();
+                
+                // Push state back to keep user in quiz
+                history.pushState({ screen: 'game', quiz: true }, '', window.location.href);
+                
+                // Show confirmation if they really want to leave
+                if (confirm('Are you sure you want to exit the quiz? Your progress is saved.')) {
+                    // User confirmed - go back to lobby
+                    clearGameState();
+                    showScreen('lobby');
+                } else {
+                    // User cancelled - stay on question
+                    console.log('📱 Mobile: User chose to continue quiz');
+                }
+            } else if (reviewScreen?.classList.contains('active')) {
+                saveReviewSession();
+                console.log('📱 Mobile: Review state saved on back');
+            }
+        });
+    }
+    
     // Clear state when quiz completes
     const originalCompleteQuiz = completeQuiz;
     completeQuiz = function() {
@@ -2027,6 +3042,9 @@ function showCustomAlert(title, message, details = null) {
     // Try to restore state on page load FIRST (before normal initialization)
     let quizRestored = false;
     setTimeout(async () => {
+        // Restore any queued answer saves from previous session
+        restoreAnswerSaveQueue();
+        
         // First restore quiz state (violations, session key, etc.) from template
         if (typeof window.restoreQuizState === 'function') {
             const quizState = window.restoreQuizState();
@@ -2035,18 +3053,55 @@ function showCustomAlert(title, message, details = null) {
             }
         }
         
-        // Then try to restore review session (higher priority)
-        const reviewRestored = await restoreReviewSession();
-        if (reviewRestored) {
-            console.log('✅ Review session restored - you can continue reviewing your answers');
+        // Check for active quiz session first (highest priority)
+        const activeQuizRestored = await restoreQuizSession();
+        if (activeQuizRestored) {
+            console.log('✅ Active quiz session restored - resuming quiz');
+            
+            // On mobile, auto-resume without notification
+            if (isMobileDevice()) {
+                console.log('📱 Mobile: Auto-resuming quiz');
+                showSaveIndicator('📝 Resuming quiz...', 'info');
+                
+                // Auto-resume: Show game screen and continue
+                showScreen('game');
+                
+                // Restart timer
+                if (gameTimerId) clearInterval(gameTimerId);
+                startTime = Date.now(); // Reset start time for timer
+                gameTimerId = setInterval(updateTimer, 1000);
+                
+                // Show next question
+                beginQuestion();
+            } else {
+                // Show notification and offer to continue or start fresh on desktop
+                showQuizRecoveryNotification();
+            }
             return;
         }
         
-        // Then try to restore game state
+        // Then try to restore review session
+        const reviewRestored = await restoreReviewSession();
+        if (reviewRestored) {
+            console.log('✅ Review session restored - you can continue reviewing your answers');
+            
+            // Show mobile-friendly notification
+            if (isMobileDevice()) {
+                showSaveIndicator('📝 Resuming review...', 'info');
+            }
+            return;
+        }
+        
+        // Then try to restore game state from localStorage
         quizRestored = restoreGameState();
         if (quizRestored) {
             // Show success notification that quiz was restored
             console.log('✅ Quiz session restored from previous page - continuing from where you left off');
+            
+            // Mobile-friendly notification
+            if (isMobileDevice()) {
+                showSaveIndicator('📝 Resuming from question ' + (playerState.questionIndex + 1), 'success');
+            }
             
             // Don't initialize lobby if quiz was restored
             return;
@@ -2060,4 +3115,98 @@ function showCustomAlert(title, message, details = null) {
         console.log('=== Final currentSubject state:', currentSubject, '===');
         console.log('=== Folders available:', allFolders.length, '===');
     }, 100);
+    
+    // ========================================
+    // PERSISTENT INDICATOR FUNCTIONS
+    // ========================================
+    
+    function showPersistentIndicator(message, type = 'info') {
+        const indicator = document.createElement('div');
+        indicator.className = 'persistent-save-indicator';
+        indicator.style.cssText = `
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            background: ${type === 'success' ? '#10b981' : type === 'error' ? '#ef4444' : type === 'warning' ? '#f59e0b' : '#3b82f6'};
+            color: white;
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+            z-index: 10000;
+            font-weight: 600;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slideInRight 0.3s ease;
+            max-width: 90%;
+        `;
+        
+        indicator.innerHTML = `
+            <span style="font-size: 20px;">${type === 'success' ? '✅' : type === 'error' ? '❌' : type === 'warning' ? '⚠️' : 'ℹ️'}</span>
+            <span>${message}</span>
+        `;
+        
+        document.body.appendChild(indicator);
+        return indicator;
+    }
+    
+    function updatePersistentIndicator(indicator, message, type = 'info') {
+        if (!indicator) return;
+        
+        indicator.style.background = type === 'success' ? '#10b981' : type === 'error' ? '#ef4444' : type === 'warning' ? '#f59e0b' : '#3b82f6';
+        indicator.innerHTML = `
+            <span style="font-size: 20px;">${type === 'success' ? '✅' : type === 'error' ? '❌' : type === 'warning' ? '⚠️' : 'ℹ️'}</span>
+            <span>${message}</span>
+        `;
+    }
+    
+    function closePersistentIndicator(indicator) {
+        if (!indicator) return;
+        
+        indicator.style.animation = 'slideOutRight 0.3s ease';
+        setTimeout(() => {
+            if (indicator && indicator.parentElement) {
+                indicator.remove();
+            }
+        }, 300);
+    }
+    
+    // Add animation styles for indicators if not already present
+    if (!document.getElementById('persistent-indicator-styles')) {
+        const style = document.createElement('style');
+        style.id = 'persistent-indicator-styles';
+        style.textContent = `
+            @keyframes slideInRight {
+                from {
+                    transform: translateX(100%);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+            }
+            @keyframes slideOutRight {
+                from {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+                to {
+                    transform: translateX(100%);
+                    opacity: 0;
+                }
+            }
+            @media (max-width: 768px) {
+                .persistent-save-indicator {
+                    top: 60px !important;
+                    right: 10px !important;
+                    left: 10px !important;
+                    max-width: none !important;
+                    font-size: 14px !important;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+    }
 })();

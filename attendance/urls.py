@@ -87,6 +87,7 @@ urlpatterns = [
     path('student/dino-game/', views.dino_game, name='dino_game'),
     path('api/dino-game/questions/', views.dino_game_questions_api, name='dino_game_questions_api'),
     path('api/dino-game/save-answer/', views.dino_game_save_answer, name='dino_game_save_answer'),
+    path('api/dino-game/batch-save-answers/', views.dino_game_batch_save_answers, name='dino_game_batch_save_answers'),
     path('api/dino-game/complete-quiz/', views.dino_game_complete_quiz, name='dino_game_complete_quiz'),
     path('api/dino-game/save-quiz-session/', views.save_quiz_session, name='save_quiz_session'),
     path('api/dino-game/save-review-session/', views.save_quiz_review_session, name='save_quiz_review_session'),
@@ -95,6 +96,9 @@ urlpatterns = [
     path('api/dino-game/log-violation/', views.dino_game_log_violation, name='dino_game_log_violation'),
     path('api/dino-game/get-violation-count/', views.dino_game_get_violation_count, name='dino_game_get_violation_count'),
     path('api/dino-game/get-violations/', views.dino_game_get_violations, name='dino_game_get_violations'),
+    path('api/dino-game/screenshot-protection/', views.dino_game_screenshot_protection, name='dino_game_screenshot_protection'),
+    path('api/dino-game/log-screenshot/', views.dino_game_log_screenshot_attempt, name='dino_game_log_screenshot'),
+    path('api/dino-game/get-screenshot-count/', views.dino_game_get_screenshot_count, name='dino_game_get_screenshot_count'),
     path('api/dino-game/subjects/', views.dino_game_subjects_api, name='dino_game_subjects_api'),
     
     # Adviser Enrollment Confirmation

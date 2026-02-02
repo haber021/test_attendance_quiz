@@ -19,8 +19,14 @@ class DatabaseWrapper(base.DatabaseWrapper):
         # Set synchronous mode for balance between speed and safety
         conn.execute('PRAGMA synchronous=NORMAL;')
         
+        # Set busy timeout to 60 seconds (60000ms) - helps with concurrent writes
+        conn.execute('PRAGMA busy_timeout=60000;')
+        
         # Additional performance optimizations
         conn.execute('PRAGMA cache_size=-64000;')  # 64MB cache
         conn.execute('PRAGMA temp_store=MEMORY;')  # Store temp tables in memory
+        
+        # WAL checkpoint settings for better performance
+        conn.execute('PRAGMA wal_autocheckpoint=1000;')  # Checkpoint every 1000 pages
         
         return conn

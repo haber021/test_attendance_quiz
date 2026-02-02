@@ -273,7 +273,7 @@
                         <tbody>
                             {% for session in game_sessions %}
                             <tr>
-                                <td>{{ session.student.name }}</td>
+                                <td>{{ session.student.name|upper }}</td>
                                 <td><small class="text-muted">{{ session.student.rfid_id }}</small></td>
                                 <td class="text-center">
                                     {% if session.is_correct %}

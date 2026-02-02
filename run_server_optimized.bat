@@ -8,6 +8,9 @@ echo   http://YOUR_IP_ADDRESS:8000
 echo.
 echo To find your IP address, run: ipconfig
 echo.
+echo TIP: For enhanced features with auto-IP detection
+echo      and tunnel support, use: run_server_enhanced.bat
+echo.
 echo Press CTRL+C to stop the server
 echo ========================================
 echo.

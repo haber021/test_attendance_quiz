@@ -41,6 +41,27 @@ env_hosts = os.environ.get('ADDITIONAL_HOSTS', '')
 if env_hosts:
     ALLOWED_HOSTS.extend([h.strip() for h in env_hosts.split(',') if h.strip()])
 
+# CSRF Trusted Origins - Required for network and tunnel access
+# This fixes "Origin checking failed" errors when accessing from different hosts
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
+    'http://0.0.0.0:8000',
+    'http://attendance-monitor.local:8000',
+]
+
+# Add local IP to CSRF trusted origins
+if local_ip:
+    CSRF_TRUSTED_ORIGINS.extend([
+        f'http://{local_ip}:8000',
+        f'https://{local_ip}:8000',
+    ])
+
+# Add environment-based CSRF origins for tunnels (ngrok, cloudflare, etc.)
+env_csrf_origins = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
+if env_csrf_origins:
+    CSRF_TRUSTED_ORIGINS.extend([o.strip() for o in env_csrf_origins.split(',') if o.strip()])
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -55,6 +76,9 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.middleware.gzip.GZipMiddleware',  # Compression for faster mobile connections
+    'core.middleware.ResponseCompressionMiddleware',  # Enhanced compression hints
+    'core.middleware.RequestOptimizationMiddleware',  # Request performance monitoring
+    'core.middleware.DatabaseConnectionPoolMiddleware',  # Connection pool management
     'core.middleware.MobileOptimizationMiddleware',  # Custom mobile optimization
     'core.middleware.AcademicYearRolloverMiddleware',  # Auto-archive and rollover at academic year end
     'core.middleware.SemesterRolloverMiddleware',  # Archive at semester end to reset visible state
@@ -62,7 +86,6 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'core.middleware.StudentAutoLogoutMiddleware',  # Auto-logout students after 10 minutes of inactivity
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -95,8 +118,9 @@ DATABASES = {
         'ENGINE': 'core.db_backend',  # Custom backend with WAL mode
         'NAME': BASE_DIR / 'db.sqlite3',
         'OPTIONS': {
-            'timeout': 30,  # Increased timeout for network operations
+            'timeout': 60,  # Increased timeout to handle concurrent writes (60 seconds)
             'check_same_thread': False,
+            'isolation_level': None,  # Autocommit mode for better concurrency
         },
         'CONN_MAX_AGE': 600,  # Connection pooling - reuse connections for 10 minutes
     }
@@ -168,6 +192,11 @@ X_FRAME_OPTIONS = 'SAMEORIGIN'
 # Performance optimizations for enhanced data transfer
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10MB
+
+# Request optimization settings
+SLOW_REQUEST_THRESHOLD = 1.0  # Log requests slower than 1 second
+REQUEST_QUEUE_WORKERS = 3  # Number of background workers for heavy operations
+ENABLE_QUERY_OPTIMIZATION = True  # Enable automatic query optimization
 
 # Connection and data transfer optimizations
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000  # Allow more fields in POST requests

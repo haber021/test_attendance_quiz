@@ -98,11 +98,14 @@
 {% endblock %}
 
 {% block content %}
-<!-- Warning overlay for tab switching -->
+<!-- Warning overlay for tab switching and screenshots -->
 <div id="quiz-warning-overlay">
     <h1>⚠️ WARNING!</h1>
-    <p>You switched tabs during the exam. This action has been logged.</p>
-    <p id="violation-count" style="font-size: 2rem; font-weight: bold; margin-top: 1rem;">Violations: 0</p>
+    <p id="warning-message">You switched tabs during the exam. This action has been logged.</p>
+    <div style="margin-top: 1.5rem;">
+        <p id="violation-count" style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0;">Tab Switches: 0</p>
+        <p id="screenshot-violation-count" style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0; color: #ff6b6b;">📸 Screenshots: 0</p>
+    </div>
 </div>
 
 <div class="row">
@@ -455,6 +458,7 @@
         folders: foldersData,
         questionsApiUrl: "{% url 'dino_game_questions_api' %}",
         saveAnswerUrl: "/api/dino-game/save-answer/",
+        batchSaveAnswerUrl: "/api/dino-game/batch-save-answers/",
         subjectsApiUrl: "{% url 'dino_game_subjects_api' %}",
         academicYear: "{{ academic_year|escapejs }}",
     };
@@ -507,7 +511,7 @@
                 violationCount = data.count;
                 const violationCountElement = document.getElementById('violation-count');
                 if (violationCountElement) {
-                    violationCountElement.textContent = 'Violations: ' + violationCount;
+                    violationCountElement.textContent = 'Tab Switches: ' + violationCount;
                 }
                 // Save to localStorage
                 localStorage.setItem('violationCount', violationCount);
@@ -516,6 +520,51 @@
         .catch(err => {
             console.error('Failed to sync violation count:', err);
         });
+    }
+    
+    // Function to sync screenshot count from server
+    let lastScreenshotCountSync = 0;
+    let isScreenshotCountSyncing = false;
+    const MIN_SCREENSHOT_COUNT_SYNC_INTERVAL = 10000; // 10 seconds minimum between syncs
+    
+    function syncScreenshotCount() {
+        if (!violationSessionKey) return;
+        
+        // Rate limiting: prevent excessive syncing
+        const now = Date.now();
+        const timeSinceLastSync = now - lastScreenshotCountSync;
+        if (timeSinceLastSync < MIN_SCREENSHOT_COUNT_SYNC_INTERVAL) {
+            console.debug('Screenshot count sync skipped - too soon since last sync');
+            return;
+        }
+        
+        // Prevent multiple simultaneous sync requests
+        if (isScreenshotCountSyncing) {
+            console.debug('Screenshot count sync already in progress, skipping');
+            return;
+        }
+        
+        isScreenshotCountSyncing = true;
+        lastScreenshotCountSync = now;
+        
+        fetch(`{% url "dino_game_get_screenshot_count" %}?session_key=${encodeURIComponent(violationSessionKey)}`)
+            .then(response => response.json())
+            .then(data => {
+                isScreenshotCountSyncing = false;
+                if (data.success) {
+                    screenshotCount = data.screenshot_count;
+                    // Always update UI, even when count is 0 (to show initial state)
+                    updateScreenshotViolationCountUI(screenshotCount);
+                    if (screenshotCount > 0) {
+                        updateScreenshotCountUI(screenshotCount);
+                    }
+                    console.log('📸 Screenshot count synced from database:', screenshotCount);
+                }
+            })
+            .catch(error => {
+                isScreenshotCountSyncing = false;
+                console.error('Failed to sync screenshot count:', error);
+            });
     }
     
     // Function to get current quiz context (subject and folder)
@@ -555,14 +604,40 @@
                 quizStarted = true;  // Mark quiz as actually started by user
                 document.body.classList.add('quiz-active');
                 console.log('Quiz started - anti-cheating measures activated');
+                
+                // Start screenshot detection
+                const context = getQuizContext();
+                if (typeof startScreenshotDetection === 'function') {
+                    startScreenshotDetection(violationSessionKey, context.subject_id, context.folder_id);
+                }
+                if (typeof startScreenshotProtection === 'function') {
+                    startScreenshotProtection(violationSessionKey, 'quiz');
+                }
             } else if (reviewScreen && reviewScreen.classList.contains('active')) {
                 quizActive = true;
                 quizStarted = true;  // Mark quiz as actually started by user
                 document.body.classList.add('quiz-active');
                 console.log('Review mode - anti-cheating measures activated');
+                
+                // Start screenshot detection in review mode
+                const context = getQuizContext();
+                if (typeof startScreenshotDetection === 'function') {
+                    startScreenshotDetection(violationSessionKey, context.subject_id, context.folder_id);
+                }
+                if (typeof startScreenshotProtection === 'function') {
+                    startScreenshotProtection(violationSessionKey, 'review');
+                }
             } else {
                 quizActive = false;
                 document.body.classList.remove('quiz-active');
+                
+                // Stop screenshot detection when quiz ends
+                if (typeof stopScreenshotDetection === 'function') {
+                    stopScreenshotDetection();
+                }
+                if (typeof stopScreenshotProtection === 'function') {
+                    stopScreenshotProtection();
+                }
             }
         });
     });
@@ -579,6 +654,8 @@
     }
     
     // Detect tab switching (Page Visibility API)
+    // NOTE: This only counts actual tab switches, NOT screenshots
+    // Screenshot detection is handled separately below with stricter timing criteria
     document.addEventListener('visibilitychange', function() {
         // Calculate time since page load
         const timeSinceLoad = Date.now() - pageLoadTime;
@@ -595,6 +672,7 @@
         // 3. Tab is being hidden (switching away)
         // 4. Quiz is not already paused
         // 5. Page is not being refreshed/unloaded
+        // 6. This is a real tab switch (longer duration, handled on mobile separately)
         if (quizActive && quizStarted && document.hidden && !quizPaused && !isRefreshing && timeSinceLoad > gracePeriod) {
             quizPaused = true;
             
@@ -657,13 +735,45 @@
     function updateViolationCountUI(count) {
         const violationCountElement = document.getElementById('violation-count');
         if (violationCountElement) {
-            violationCountElement.textContent = 'Violations: ' + count;
+            violationCountElement.textContent = 'Tab Switches: ' + count;
             
             // Add visual feedback - flash the counter
             violationCountElement.classList.add('flash-warning');
             setTimeout(() => {
                 violationCountElement.classList.remove('flash-warning');
             }, 500);
+        }
+        
+        // Update warning message
+        const warningMessage = document.getElementById('warning-message');
+        if (warningMessage) {
+            warningMessage.textContent = 'You switched tabs during the exam. This action has been logged.';
+        }
+        
+        // Show warning overlay
+        const warningOverlay = document.getElementById('quiz-warning-overlay');
+        if (warningOverlay) {
+            warningOverlay.classList.add('active');
+        }
+    }
+    
+    // Helper function to update screenshot violation count in UI
+    function updateScreenshotViolationCountUI(count) {
+        const screenshotCountElement = document.getElementById('screenshot-violation-count');
+        if (screenshotCountElement) {
+            screenshotCountElement.textContent = '📸 Screenshots: ' + count;
+            
+            // Add visual feedback - flash the counter
+            screenshotCountElement.classList.add('flash-warning');
+            setTimeout(() => {
+                screenshotCountElement.classList.remove('flash-warning');
+            }, 500);
+        }
+        
+        // Update warning message
+        const warningMessage = document.getElementById('warning-message');
+        if (warningMessage) {
+            warningMessage.textContent = 'Screenshot attempt detected! This action has been logged.';
         }
         
         // Show warning overlay
@@ -699,6 +809,451 @@
             return false;
         }
     });
+    
+    // Screenshot Protection - Call endpoint periodically to verify protection is active
+    let screenshotProtectionInterval = null;
+    let currentQuizMode = 'quiz'; // 'quiz' or 'review'
+    let protectionSessionKey = null;
+    let lastProtectionCheck = 0;
+    let isProtectionCheckPending = false;
+    
+    // Rate limiting: minimum time between protection checks (prevent loops)
+    const MIN_PROTECTION_CHECK_INTERVAL = 25000; // 25 seconds minimum
+    
+    function startScreenshotProtection(sessionKey, mode = 'quiz') {
+        currentQuizMode = mode;
+        protectionSessionKey = sessionKey;
+        
+        // Clear any existing interval
+        if (screenshotProtectionInterval) {
+            clearInterval(screenshotProtectionInterval);
+            screenshotProtectionInterval = null;
+        }
+        
+        // Debounce: prevent multiple calls in quick succession
+        const now = Date.now();
+        if (now - lastProtectionCheck < 5000) {
+            console.debug('Screenshot protection already recently started, skipping');
+            return;
+        }
+        
+        // Call protection endpoint every 60 seconds (reduced frequency to minimize server load)
+        screenshotProtectionInterval = setInterval(function() {
+            if (!quizActive || !sessionKey) {
+                stopScreenshotProtection();
+                return;
+            }
+            
+            // Skip if a check is already in progress
+            if (isProtectionCheckPending) {
+                console.debug('Screenshot protection check already pending, skipping');
+                return;
+            }
+            
+            // Rate limiting check
+            const timeSinceLastCheck = Date.now() - lastProtectionCheck;
+            if (timeSinceLastCheck < MIN_PROTECTION_CHECK_INTERVAL) {
+                console.debug('Screenshot protection check too soon, skipping');
+                return;
+            }
+            
+            isProtectionCheckPending = true;
+            lastProtectionCheck = Date.now();
+            
+            fetch('{% url "dino_game_screenshot_protection" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    session_key: sessionKey,
+                    mode: currentQuizMode
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                isProtectionCheckPending = false;
+                if (data.success && data.protection_active) {
+                    // Protection is active - silent success (no console spam)
+                } else if (data.error) {
+                    console.debug('Screenshot protection check:', data.message || data.error);
+                }
+            })
+            .catch(error => {
+                isProtectionCheckPending = false;
+                console.debug('Screenshot protection check error:', error);
+            });
+        }, 60000); // Check every 60 seconds (reduced from 30 to minimize load)
+        
+        // Initial check on start (only once)
+        lastProtectionCheck = Date.now();
+        isProtectionCheckPending = true;
+        
+        fetch('{% url "dino_game_screenshot_protection" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                session_key: sessionKey,
+                mode: currentQuizMode
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            isProtectionCheckPending = false;
+            if (data.success && data.protection_active) {
+                console.log('📸 Screenshot protection initialized');
+            }
+        })
+        .catch(error => {
+            isProtectionCheckPending = false;
+            console.debug('Screenshot protection initialization error:', error);
+        });
+    }
+    
+    function stopScreenshotProtection() {
+        if (screenshotProtectionInterval) {
+            clearInterval(screenshotProtectionInterval);
+            screenshotProtectionInterval = null;
+            isProtectionCheckPending = false;
+            console.log('📸 Screenshot protection stopped');
+        }
+    }
+    
+    // Expose functions globally
+    window.startScreenshotProtection = startScreenshotProtection;
+    window.stopScreenshotProtection = stopScreenshotProtection;
+    
+    // ========================================
+    // SCREENSHOT DETECTION FOR MOBILE
+    // ========================================
+    
+    let screenshotCount = 0;
+    let currentSessionKey = null;
+    let currentSubjectId = null;
+    let currentFolderId = null;
+    let lastVisibilityChange = 0;
+    let screenshotDetectionActive = false;
+    
+    // Function to log screenshot attempt to backend
+    function logScreenshotAttempt(detectionMethod) {
+        if (!screenshotDetectionActive || !currentSessionKey) {
+            return;
+        }
+        
+        // Rate limiting: prevent multiple logs within 2 seconds
+        const now = Date.now();
+        const timeSinceLastLog = now - (window.lastScreenshotLog || 0);
+        if (timeSinceLastLog < 2000) {
+            console.debug('Screenshot log rate limited, ignoring duplicate detection');
+            return;
+        }
+        window.lastScreenshotLog = now;
+        
+        // Optimistically increment UI before server responds
+        const optimisticCount = screenshotCount + 1;
+        updateScreenshotCountUI(optimisticCount);
+        updateScreenshotViolationCountUI(optimisticCount);
+        
+        fetch('{% url "dino_game_log_screenshot" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                session_key: currentSessionKey,
+                subject_id: currentSubjectId,
+                folder_id: currentFolderId,
+                detection_method: detectionMethod
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Sync with actual server count
+                screenshotCount = data.violation_count;
+                updateScreenshotCountUI(screenshotCount);
+                updateScreenshotViolationCountUI(screenshotCount);
+                console.warn('📸 Screenshot attempt logged:', detectionMethod, 'Count:', screenshotCount);
+            } else {
+                // Revert optimistic update if server rejected
+                updateScreenshotCountUI(screenshotCount);
+                updateScreenshotViolationCountUI(screenshotCount);
+            }
+        })
+        .catch(error => {
+            console.error('Error logging screenshot attempt:', error);
+            // Keep optimistic count even on error (offline mode)
+            screenshotCount = optimisticCount;
+        });
+    }
+    
+    // Update UI to show screenshot count
+    function updateScreenshotCountUI(count) {
+        // Create or update screenshot warning element
+        let screenshotWarning = document.getElementById('screenshot-warning');
+        if (!screenshotWarning) {
+            screenshotWarning = document.createElement('div');
+            screenshotWarning.id = 'screenshot-warning';
+            screenshotWarning.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: linear-gradient(135deg, #ff4444, #cc0000);
+                color: white;
+                padding: 15px 20px;
+                border-radius: 10px;
+                box-shadow: 0 4px 15px rgba(255, 68, 68, 0.4);
+                z-index: 10000;
+                font-weight: bold;
+                display: none;
+                animation: slideInRight 0.3s ease;
+            `;
+            document.body.appendChild(screenshotWarning);
+        }
+        
+        if (count > 0) {
+            screenshotWarning.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 1.5rem;">📸</span>
+                    <div>
+                        <div style="font-size: 0.9rem;">Screenshot Attempts</div>
+                        <div style="font-size: 1.5rem;">${count}</div>
+                    </div>
+                </div>
+            `;
+            screenshotWarning.style.display = 'block';
+            
+            // Flash effect
+            screenshotWarning.style.animation = 'none';
+            setTimeout(() => {
+                screenshotWarning.style.animation = 'pulse 0.5s ease';
+            }, 10);
+        }
+    }
+    
+    // Method 1: Visibility API Detection (works on iOS and Android)
+    // Track visibility state for screenshot detection
+    let visibilityHiddenTime = 0;
+    let wasHiddenForScreenshot = false;
+    
+    document.addEventListener('visibilitychange', function() {
+        if (!screenshotDetectionActive || !quizActive) return;
+        
+        const now = Date.now();
+        
+        if (document.hidden) {
+            // Page is being hidden - record the time
+            visibilityHiddenTime = now;
+            wasHiddenForScreenshot = false;
+        } else {
+            // Page became visible again
+            if (visibilityHiddenTime > 0) {
+                const hiddenDuration = now - visibilityHiddenTime;
+                
+                // Screenshot detection criteria:
+                // 1. Very short hidden duration (80-400ms) - too fast to be a tab switch
+                // 2. On mobile devices (width <= 768px)
+                // 3. Not during page load or initial setup
+                // 4. Not immediately after last detection (prevent double counting)
+                const timeSinceLoad = now - pageLoadTime;
+                const isMobile = window.innerWidth <= 768;
+                const timeSinceLastDetection = now - (window.lastScreenshotDetection || 0);
+                
+                // More strict criteria: 80-400ms window, 2 second cooldown between detections
+                if (hiddenDuration >= 80 && hiddenDuration <= 400 && 
+                    isMobile && 
+                    timeSinceLoad > 3000 && 
+                    timeSinceLastDetection > 2000) {
+                    // This is likely a screenshot, not a tab switch
+                    // Tab switches typically take longer (user stays away longer)
+                    logScreenshotAttempt('visibility_api');
+                    wasHiddenForScreenshot = true;
+                    window.lastScreenshotDetection = now;
+                }
+                
+                visibilityHiddenTime = 0;
+            }
+        }
+        
+        lastVisibilityChange = now;
+    });
+    
+    // Method 2: Page Blur/Focus Detection (Android)
+    let blurTime = 0;
+    window.addEventListener('blur', function() {
+        if (!screenshotDetectionActive || !quizActive) return;
+        blurTime = Date.now();
+    });
+    
+    window.addEventListener('focus', function() {
+        if (!screenshotDetectionActive || !quizActive || blurTime === 0) return;
+        
+        const now = Date.now();
+        const blurDuration = now - blurTime;
+        const isMobile = window.innerWidth <= 768;
+        const timeSinceLastDetection = now - (window.lastScreenshotDetection || 0);
+        
+        // More strict: 80-400ms window, 2 second cooldown between detections
+        // Very short blur (80-400ms) on mobile often indicates screenshot
+        // Longer blur times are more likely to be tab switches or app switches
+        if (blurDuration >= 80 && blurDuration <= 400 && 
+            isMobile && 
+            timeSinceLastDetection > 2000) {
+            // Only log if we didn't already log this as a screenshot via visibility API
+            if (!wasHiddenForScreenshot) {
+                logScreenshotAttempt('blur_focus');
+                window.lastScreenshotDetection = now;
+            }
+        }
+        
+        blurTime = 0;
+        // Reset the flag after a short delay
+        setTimeout(() => {
+            wasHiddenForScreenshot = false;
+        }, 1000);
+    });
+    
+    // Method 3: Touch Gesture Detection (Android - Volume Down + Power)
+    let volumeDownPressed = false;
+    let powerButtonTime = 0;
+    
+    document.addEventListener('keydown', function(e) {
+        if (!screenshotDetectionActive || !quizActive) return;
+        
+        // Detect volume down key (Android)
+        if (e.key === 'VolumeDown' || e.keyCode === 174) {
+            volumeDownPressed = true;
+            powerButtonTime = Date.now();
+        }
+        
+        // Detect power button or screenshot key
+        if (e.key === 'PrintScreen' || e.keyCode === 44 || 
+            e.key === 'Power' || e.keyCode === 26) {
+            
+            const timeDiff = Date.now() - powerButtonTime;
+            
+            if (volumeDownPressed && timeDiff < 500) {
+                // Volume Down + Power pressed together - Android screenshot
+                logScreenshotAttempt('keyboard_gesture');
+                e.preventDefault();
+                return false;
+            }
+            
+            // Direct screenshot key
+            logScreenshotAttempt('keyboard_shortcut');
+            e.preventDefault();
+            return false;
+        }
+    });
+    
+    document.addEventListener('keyup', function(e) {
+        if (e.key === 'VolumeDown' || e.keyCode === 174) {
+            volumeDownPressed = false;
+        }
+    });
+    
+    // Method 4: Touch Combination Detection (iOS - Power + Home or Power + Volume Up)
+    let touchStartTime = 0;
+    let touchCount = 0;
+    
+    document.addEventListener('touchstart', function(e) {
+        if (!screenshotDetectionActive || !quizActive) return;
+        
+        touchCount = e.touches.length;
+        touchStartTime = Date.now();
+        
+        // Multiple simultaneous touches might indicate screenshot gesture
+        if (touchCount >= 2) {
+            setTimeout(() => {
+                // If touches held for short time (100-300ms), might be screenshot
+                const holdTime = Date.now() - touchStartTime;
+                if (holdTime > 100 && holdTime < 300 && e.touches.length === 0) {
+                    logScreenshotAttempt('touch_gesture');
+                }
+            }, 350);
+        }
+    });
+    
+    // Method 5: Orientation Change Detection (some devices screenshot on rotate)
+    let lastOrientation = window.orientation;
+    window.addEventListener('orientationchange', function() {
+        if (!screenshotDetectionActive || !quizActive) return;
+        
+        // Rapid orientation changes might indicate screenshot attempts
+        const newOrientation = window.orientation;
+        if (newOrientation !== lastOrientation) {
+            setTimeout(() => {
+                if (window.orientation === lastOrientation) {
+                    // Orientation changed and changed back quickly
+                    logScreenshotAttempt('orientation_change');
+                }
+            }, 1000);
+        }
+        lastOrientation = newOrientation;
+    });
+    
+    // Method 6: Clipboard API Detection (some screenshot tools copy to clipboard)
+    document.addEventListener('copy', function(e) {
+        if (!screenshotDetectionActive || !quizActive) return;
+        
+        // If copying without selection, might be screenshot
+        const selection = window.getSelection().toString();
+        if (!selection || selection.length === 0) {
+            logScreenshotAttempt('clipboard_copy');
+        }
+    });
+    
+    // Start screenshot detection
+    function startScreenshotDetection(sessionKey, subjectId, folderId) {
+        screenshotDetectionActive = true;
+        currentSessionKey = sessionKey;
+        currentSubjectId = subjectId;
+        currentFolderId = folderId;
+        lastVisibilityChange = Date.now();
+        
+        console.log('📸 Screenshot detection activated');
+        
+        // Sync current count from database (this handles page refresh)
+        syncScreenshotCount();
+    }
+    
+    // Stop screenshot detection
+    function stopScreenshotDetection() {
+        screenshotDetectionActive = false;
+        currentSessionKey = null;
+        currentSubjectId = null;
+        currentFolderId = null;
+        console.log('📸 Screenshot detection deactivated');
+    }
+    
+    // Expose functions globally
+    window.startScreenshotDetection = startScreenshotDetection;
+    window.stopScreenshotDetection = stopScreenshotDetection;
+    
+    // Add CSS animations
+    const screenshotStyle = document.createElement('style');
+    screenshotStyle.textContent = `
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+    `;
+    document.head.appendChild(screenshotStyle);
     
     // Helper function to get CSRF token
     function getCookie(name) {

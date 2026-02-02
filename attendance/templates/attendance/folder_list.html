@@ -780,6 +780,9 @@
                                     <th class="text-center">Score</th>
                                     <th class="text-center">Correct</th>
                                     <th class="text-center">Wrong</th>
+                                    <th class="text-center">Tab Switches</th>
+                                    <th class="text-center">Penalty</th>
+                                    <th class="text-center">Final Score</th>
                                     <th class="text-center">Accuracy</th>
                                 </tr>
                             </thead>
@@ -877,6 +880,15 @@ document.addEventListener('DOMContentLoaded', function() {
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-danger">${student.wrong}</span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge ${student.tab_switches > 0 ? 'bg-warning' : 'bg-secondary'}">${student.tab_switches || 0}</span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-danger">-${student.penalty_points || 0}</span>
+                            </td>
+                            <td class="text-center">
+                                <strong class="text-primary">${student.final_score}</strong>
                             </td>
                             <td class="text-center">
                                 <strong>${student.accuracy}%</strong>

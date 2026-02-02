@@ -249,7 +249,6 @@
                                             <th>Student Name</th>
                                             <th>Subject</th>
                                             <th>Quiz/Exam</th>
-                                            <th class="text-center">Score</th>
                                             <th class="text-center">Correct</th>
                                             <th class="text-center">Total</th>
                                             <th class="text-center">Percentage</th>
@@ -280,7 +279,7 @@
                                                 {% endif %}
                                             </td>
                                             <td>
-                                                <strong>{{ entry.student.name }}</strong>
+                                                <strong>{{ entry.student.name|upper }}</strong>
                                                 {% if entry.is_current_user %}
                                                     <span class="badge bg-warning text-dark ms-2">You</span>
                                                 {% endif %}
@@ -294,11 +293,6 @@
                                                 {% else %}
                                                     <span class="text-muted">All Questions</span>
                                                 {% endif %}
-                                            </td>
-                                            <td class="text-center">
-                                                <span class="badge bg-primary" style="font-size: 1.1rem; padding: 8px 14px;">
-                                                    <i class="bi bi-star-fill"></i> {{ entry.highest_score }}
-                                                </span>
                                             </td>
                                             <td class="text-center text-success fw-bold">{{ entry.correct_answers }}</td>
                                             <td class="text-center">{{ entry.total_questions }}</td>
@@ -370,7 +364,7 @@
                                                 {% endif %}
                                             </td>
                                             <td>
-                                                <strong>{{ entry.student.name }}</strong>
+                                                <strong>{{ entry.student.name|upper }}</strong>
                                                 {% if entry.is_current_user %}
                                                     <span class="badge bg-info ms-2">You</span>
                                                 {% endif %}

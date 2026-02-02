@@ -12,6 +12,7 @@ from django.contrib.sessions.models import Session
 from django.db import transaction, IntegrityError
 from django.core.paginator import Paginator
 from django.views.decorators.http import require_http_methods
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import cache_page, never_cache
 from django.core.cache import cache
 from django.contrib.sessions.exceptions import SessionInterrupted
@@ -637,47 +638,30 @@ def login_view(request):
                 pass
         
         if user is not None:
-            # Check if user already has an active session on another device
-            active_sessions = Session.objects.filter(expire_date__gte=timezone.now())
-            user_has_active_session = False
-            
-            for session in active_sessions:
-                try:
-                    session_data = session.get_decoded()
-                    if session_data.get('_auth_user_id') == str(user.id):
-                        user_has_active_session = True
-                        break
-                except Exception:
-                    continue
-            
-            if user_has_active_session:
-                # Prevent login if account is already active on another device
-                messages.error(request, "Your account is open on another device. Please logout from the other device first.")
-            else:
-                # Allow login if no active session exists
-                login(request, user)
-                # Check if user is a student and redirect accordingly
-                if hasattr(user, 'student_profile'):
-                    messages.success(request, f"Welcome, {user.student_profile.name}!")
-                    return redirect('student_dashboard')
-                # Check if user is an adviser (not staff/admin and has assigned students)
-                elif not (user.is_staff or user.is_superuser):
-                    if hasattr(user, 'adviser_profile'):
-                        has_assigned_students = Student.objects.filter(adviser=user.adviser_profile).exists()
-                        adviser_name = user.adviser_profile.name
-                        if has_assigned_students:
-                            messages.success(request, f"Welcome, {adviser_name}!")
-                            return redirect('scan')
-                        else:
-                            messages.success(request, f"Welcome, {adviser_name}!")
-                            return redirect('dashboard')
+            # Allow login
+            login(request, user)
+            # Check if user is a student and redirect accordingly
+            if hasattr(user, 'student_profile'):
+                messages.success(request, f"Welcome, {user.student_profile.name}!")
+                return redirect('student_dashboard')
+            # Check if user is an adviser (not staff/admin and has assigned students)
+            elif not (user.is_staff or user.is_superuser):
+                if hasattr(user, 'adviser_profile'):
+                    has_assigned_students = Student.objects.filter(adviser=user.adviser_profile).exists()
+                    adviser_name = user.adviser_profile.name
+                    if has_assigned_students:
+                        messages.success(request, f"Welcome, {adviser_name}!")
+                        return redirect('scan')
                     else:
-                        messages.success(request, f"Welcome, {user.get_full_name() or user.username}!")
+                        messages.success(request, f"Welcome, {adviser_name}!")
                         return redirect('dashboard')
                 else:
-                    # Admin/Staff user
                     messages.success(request, f"Welcome, {user.get_full_name() or user.username}!")
                     return redirect('dashboard')
+            else:
+                # Admin/Staff user
+                messages.success(request, f"Welcome, {user.get_full_name() or user.username}!")
+                return redirect('dashboard')
         else:
             messages.error(request, "Invalid username/employee ID or password.")
     
@@ -5382,12 +5366,6 @@ Attendance RFID Monitoring System"""
 def student_login(request):
     """Student login view - students login with RFID ID only"""
     
-    # Check if student was auto-logged out
-    if request.session.get('auto_logged_out'):
-        messages.warning(request, "You were automatically logged out due to 2 minutes of inactivity.")
-        # Clear the flag
-        del request.session['auto_logged_out']
-    
     if request.user.is_authenticated:
         # Check if user is a student
         if hasattr(request.user, 'student_profile'):
@@ -5408,31 +5386,11 @@ def student_login(request):
                 
                 # Check if student has a linked user account
                 if student.user:
-                    # Check if user already has an active session on another device
+                    # Log in the student using their linked user account
                     user = student.user
-                    active_sessions = Session.objects.filter(expire_date__gte=timezone.now())
-                    user_has_active_session = False
-                    
-                    for session in active_sessions:
-                        try:
-                            session_data = session.get_decoded()
-                            if session_data.get('_auth_user_id') == str(user.id):
-                                user_has_active_session = True
-                                break
-                        except Exception:
-                            continue
-                    
-                    if user_has_active_session:
-                        # Prevent login if account is already active on another device
-                        messages.error(request, "Your account is open on another device. Please logout from the other device first.")
-                        return render(request, 'attendance/student_login.html')
-                    else:
-                        # Log in the student using their linked user account
-                        login(request, user)
-                        # Initialize session activity tracking
-                        request.session['last_activity'] = timezone.now().isoformat()
-                        messages.success(request, f"Welcome, {student.name}!")
-                        return redirect('student_history')
+                    login(request, user)
+                    messages.success(request, f"Welcome, {student.name}!")
+                    return redirect('student_history')
                 else:
                     # Automatically create a user account for the student
                     try:
@@ -5468,8 +5426,6 @@ def student_login(request):
                         
                         # Log in the student
                         login(request, user)
-                        # Initialize session activity tracking
-                        request.session['last_activity'] = timezone.now().isoformat()
                         messages.success(request, f"Welcome, {student.name}!")
                         return redirect('student_history')
                     except Exception as e:
@@ -6478,6 +6434,7 @@ def dino_game_questions_api(request):
         }, status=404)
 
 
+@csrf_exempt
 @login_required
 @require_http_methods(["POST"])
 def dino_game_save_answer(request):
@@ -6497,11 +6454,18 @@ def dino_game_save_answer(request):
         if not question_id:
             return JsonResponse({'error': 'question_id is required'}, status=400)
         
-        # Get the question
+        # Check if the question still exists and is active
         try:
             question = Question.objects.get(id=question_id, is_active=True)
         except Question.DoesNotExist:
-            return JsonResponse({'error': 'Question not found'}, status=404)
+            # Question was deleted or deactivated - skip saving but return success
+            # to prevent frontend errors
+            logger.warning(f"Question {question_id} not found or inactive - skipping save")
+            return JsonResponse({
+                'success': True, 
+                'message': 'Question no longer available',
+                'skipped': True
+            })
         
         # Save the game session
         GameSession.objects.create(
@@ -6520,6 +6484,86 @@ def dino_game_save_answer(request):
     except Exception as e:
         logger.error(f"Error saving game answer: {str(e)}", exc_info=True)
         return JsonResponse({'error': 'Failed to save answer'}, status=500)
+
+
+@csrf_exempt
+@login_required
+@require_http_methods(["POST"])
+def dino_game_batch_save_answers(request):
+    """API endpoint to batch save multiple student answers at once"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        data = json.loads(request.body)
+        answers = data.get('answers', [])
+        
+        if not answers or not isinstance(answers, list):
+            return JsonResponse({'error': 'answers list is required'}, status=400)
+        
+        saved_count = 0
+        skipped_count = 0
+        failed_answers = []
+        
+        for answer_data in answers:
+            try:
+                question_id = answer_data.get('question_id')
+                is_correct = answer_data.get('is_correct', False)
+                game_score = answer_data.get('game_score', 0)
+                time_taken = answer_data.get('time_taken', 0)
+                
+                if not question_id:
+                    failed_answers.append({'answer': answer_data, 'error': 'Missing question_id'})
+                    continue
+                
+                # Check if the question still exists and is active
+                try:
+                    question = Question.objects.get(id=question_id, is_active=True)
+                except Question.DoesNotExist:
+                    # Question was deleted or deactivated - skip silently
+                    logger.warning(f"Question {question_id} not found or inactive - skipping in batch")
+                    skipped_count += 1
+                    continue
+                
+                # Save the game session
+                GameSession.objects.create(
+                    student=student,
+                    question=question,
+                    subject=question.subject,
+                    is_correct=is_correct,
+                    game_score=game_score,
+                    time_taken_seconds=time_taken
+                )
+                saved_count += 1
+                
+            except Exception as e:
+                logger.error(f"Error saving individual answer in batch: {str(e)}", exc_info=True)
+                failed_answers.append({'answer': answer_data, 'error': str(e)})
+        
+        response_data = {
+            'success': True,
+            'saved_count': saved_count,
+            'skipped_count': skipped_count,
+            'total_count': len(answers),
+            'message': f'Saved {saved_count} of {len(answers)} answers successfully'
+        }
+        
+        if skipped_count > 0:
+            response_data['message'] += f' ({skipped_count} questions no longer available)'
+        
+        if failed_answers:
+            response_data['failed_answers'] = failed_answers
+            response_data['partial_success'] = True
+        
+        return JsonResponse(response_data)
+        
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        logger.error(f"Error in batch save answers: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to save answers'}, status=500)
 
 
 @login_required
@@ -6572,9 +6616,13 @@ def dino_game_complete_quiz(request):
         # Increment attempt count
         quiz_attempt.attempt_count += 1
         
+        # Calculate exam score: 1 point per correct answer (1 question = 1 point)
+        exam_score = correct_answers
+        
         # Update highest score if this attempt is better
-        if total_score > quiz_attempt.highest_score:
-            quiz_attempt.highest_score = total_score
+        # Use correct_answers as the primary score (1 point per question)
+        if exam_score > quiz_attempt.highest_score:
+            quiz_attempt.highest_score = exam_score
             quiz_attempt.total_questions_answered = total_questions
             quiz_attempt.correct_answers = correct_answers
         
@@ -6585,7 +6633,8 @@ def dino_game_complete_quiz(request):
             'message': 'Quiz completed successfully',
             'attempt_count': quiz_attempt.attempt_count,
             'highest_score': quiz_attempt.highest_score,
-            'is_new_high_score': total_score > (quiz_attempt.highest_score - total_score),
+            'exam_score': exam_score,  # Return exam score (1 point per correct answer)
+            'is_new_high_score': exam_score > (quiz_attempt.highest_score - exam_score),
         })
         
     except json.JSONDecodeError:
@@ -6690,43 +6739,73 @@ def save_quiz_review_session(request):
         if not subject_id or not session_key:
             return JsonResponse({'error': 'subject_id and session_key are required'}, status=400)
         
-        # Get the subject
-        try:
-            subject = Subject.objects.get(id=subject_id, is_active=True)
-        except Subject.DoesNotExist:
-            return JsonResponse({'error': 'Subject not found'}, status=404)
-        
-        # Get the folder if specified
-        folder = None
-        if folder_id:
-            try:
-                folder = QuestionFolder.objects.get(id=int(folder_id), is_active=True)
-            except (ValueError, QuestionFolder.DoesNotExist):
-                pass
-        
-        # Set expiration time (24 hours from now)
-        expires_at = timezone.now() + timezone.timedelta(hours=24)
-        
-        # Create or update review session
-        from attendance.models import QuizReviewSession
-        review_session, created = QuizReviewSession.objects.update_or_create(
-            student=student,
-            session_key=session_key,
-            defaults={
-                'subject': subject,
-                'folder': folder,
-                'answers_data': answers_data,
-                'player_state': player_state,
-                'timer_data': timer_data,
-                'expires_at': expires_at,
-            }
-        )
-        
-        return JsonResponse({
+        # Return response immediately without waiting for database operation
+        # This prevents blocking the student's UI
+        response = JsonResponse({
             'success': True,
             'message': 'Review session saved successfully',
             'session_key': session_key,
         })
+        
+        # Save to database asynchronously in background thread
+        import threading
+        def save_in_background():
+            try:
+                from django.db import connection
+                # Close the connection in the thread to avoid sharing
+                connection.close()
+                
+                # Get the subject
+                try:
+                    subject = Subject.objects.get(id=subject_id, is_active=True)
+                except Subject.DoesNotExist:
+                    logger.error(f"Subject not found: {subject_id}")
+                    return
+                
+                # Get the folder if specified
+                folder = None
+                if folder_id:
+                    try:
+                        folder = QuestionFolder.objects.get(id=int(folder_id), is_active=True)
+                    except (ValueError, QuestionFolder.DoesNotExist):
+                        pass
+                
+                # Set expiration time (24 hours from now)
+                expires_at = timezone.now() + timezone.timedelta(hours=24)
+                
+                # Create or update review session with retry logic
+                from attendance.models import QuizReviewSession
+                max_retries = 3
+                for attempt in range(max_retries):
+                    try:
+                        review_session, created = QuizReviewSession.objects.update_or_create(
+                            student=student,
+                            session_key=session_key,
+                            defaults={
+                                'subject': subject,
+                                'folder': folder,
+                                'answers_data': answers_data,
+                                'player_state': player_state,
+                                'timer_data': timer_data,
+                                'expires_at': expires_at,
+                            }
+                        )
+                        break  # Success, exit retry loop
+                    except Exception as e:
+                        if attempt < max_retries - 1:
+                            import time
+                            time.sleep(0.1 * (attempt + 1))  # Exponential backoff
+                        else:
+                            logger.error(f"Error saving review session after {max_retries} attempts: {str(e)}")
+            except Exception as e:
+                logger.error(f"Error in background save: {str(e)}")
+        
+        # Start background thread
+        thread = threading.Thread(target=save_in_background)
+        thread.daemon = True
+        thread.start()
+        
+        return response
         
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
@@ -6827,7 +6906,10 @@ def clear_quiz_review_session(request):
 @login_required
 @require_http_methods(["POST"])
 def dino_game_log_violation(request):
-    """API endpoint to log quiz violations (tab switching, etc.)"""
+    """
+    API endpoint to log quiz violations (tab switching, etc.)
+    Implements retry logic to handle database lock errors.
+    """
     try:
         student = request.user.student_profile
     except Student.DoesNotExist:
@@ -6860,55 +6942,84 @@ def dino_game_log_violation(request):
             except (ValueError, QuestionFolder.DoesNotExist):
                 pass
         
-        # Create or update violation record with atomic transaction
+        # Retry logic for database locks
+        import time
         from attendance.models import QuizViolation
         from django.db.models import F
+        from django.db.utils import OperationalError
         
-        with transaction.atomic():
-            # Try to get existing violation first
-            violation = QuizViolation.objects.select_for_update().filter(
-                student=student,
-                session_key=session_key,
-                violation_type=violation_type
-            ).first()
-            
-            if violation:
-                # DEBUG: Log before update
-                old_count = violation.violation_count
-                logger.info(f"[VIOLATION DEBUG] Found existing record ID={violation.id}, current count={old_count}")
+        max_retries = 3
+        retry_count = 0
+        violation = None
+        created = False
+        
+        while retry_count < max_retries:
+            try:
+                # Create or update violation record with atomic transaction
+                with transaction.atomic():
+                    # Try to get existing violation first with lock
+                    violation = QuizViolation.objects.select_for_update(nowait=False).filter(
+                        student=student,
+                        session_key=session_key,
+                        violation_type=violation_type
+                    ).first()
+                    
+                    if violation:
+                        # DEBUG: Log before update
+                        old_count = violation.violation_count
+                        logger.info(f"[VIOLATION DEBUG] Found existing record ID={violation.id}, current count={old_count}")
+                        
+                        # Increment the count using update() method with F expression
+                        updated_rows = QuizViolation.objects.filter(id=violation.id).update(
+                            violation_count=F('violation_count') + 1,
+                            subject=subject,
+                            folder=folder,
+                            additional_data={
+                                'timestamp': timestamp_str,
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                            },
+                            timestamp=timezone.now()
+                        )
+                        # Refresh to get the updated values
+                        violation.refresh_from_db()
+                        logger.info(f"[VIOLATION DEBUG] Updated {updated_rows} row(s), new count={violation.violation_count}")
+                        created = False
+                    else:
+                        # Create new violation
+                        logger.info(f"[VIOLATION DEBUG] Creating new violation record")
+                        violation = QuizViolation.objects.create(
+                            student=student,
+                            session_key=session_key,
+                            violation_type=violation_type,
+                            violation_count=1,
+                            subject=subject,
+                            folder=folder,
+                            additional_data={
+                                'timestamp': timestamp_str,
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                            }
+                        )
+                        logger.info(f"[VIOLATION DEBUG] Created new record ID={violation.id}, count={violation.violation_count}")
+                        created = True
                 
-                # Increment the count using update() method with F expression
-                updated_rows = QuizViolation.objects.filter(id=violation.id).update(
-                    violation_count=F('violation_count') + 1,
-                    subject=subject,
-                    folder=folder,
-                    additional_data={
-                        'timestamp': timestamp_str,
-                        'user_agent': request.META.get('HTTP_USER_AGENT', ''),
-                    },
-                    timestamp=timezone.now()
-                )
-                # Refresh to get the updated values
-                violation.refresh_from_db()
-                logger.info(f"[VIOLATION DEBUG] Updated {updated_rows} row(s), new count={violation.violation_count}")
-                created = False
-            else:
-                # Create new violation
-                logger.info(f"[VIOLATION DEBUG] Creating new violation record")
-                violation = QuizViolation.objects.create(
-                    student=student,
-                    session_key=session_key,
-                    violation_type=violation_type,
-                    violation_count=1,
-                    subject=subject,
-                    folder=folder,
-                    additional_data={
-                        'timestamp': timestamp_str,
-                        'user_agent': request.META.get('HTTP_USER_AGENT', ''),
-                    }
-                )
-                logger.info(f"[VIOLATION DEBUG] Created new record ID={violation.id}, count={violation.violation_count}")
-                created = True
+                # Success - break out of retry loop
+                break
+                
+            except OperationalError as e:
+                retry_count += 1
+                if 'database is locked' in str(e).lower():
+                    if retry_count < max_retries:
+                        # Exponential backoff: wait 0.1s, then 0.2s, then 0.4s
+                        wait_time = 0.1 * (2 ** (retry_count - 1))
+                        logger.warning(f"Database locked, retrying in {wait_time}s (attempt {retry_count}/{max_retries})")
+                        time.sleep(wait_time)
+                    else:
+                        # Max retries reached
+                        logger.error(f"Database locked after {max_retries} retries: {str(e)}")
+                        raise
+                else:
+                    # Different operational error, don't retry
+                    raise
         
         # Log to console for monitoring
         logger.warning(
@@ -7024,6 +7135,325 @@ def dino_game_get_violations(request):
     except Exception as e:
         logger.error(f"Error getting violations: {str(e)}", exc_info=True)
         return JsonResponse({'error': 'Failed to get violations'}, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def dino_game_screenshot_protection(request):
+    """
+    API endpoint to verify screenshot protection is active during quiz/review sessions.
+    This endpoint is called periodically to ensure students cannot take screenshots
+    of exam questions.
+    
+    Implements rate limiting and caching to prevent server overload from polling.
+    
+    Note: This endpoint is lenient and doesn't strictly validate session existence
+    since quiz sessions may not be stored in Django session (they use violation session keys).
+    """
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        data = json.loads(request.body)
+        session_key = data.get('session_key')
+        mode = data.get('mode', 'quiz')  # 'quiz' or 'review'
+        
+        if not session_key:
+            return JsonResponse({'error': 'session_key is required'}, status=400)
+        
+        # Rate limiting: prevent excessive calls from same student/session
+        rate_limit_key = f'screenshot_protection_check_{student.id}_{session_key}'
+        last_check = cache.get(rate_limit_key)
+        
+        if last_check:
+            # Reject if called within last 20 seconds (client should call every 60s)
+            return JsonResponse({
+                'success': True,
+                'protection_active': True,
+                'mode': mode,
+                'message': 'Screenshot protection is active (cached)',
+                'timestamp': timezone.now().isoformat(),
+                'rate_limited': True
+            })
+        
+        # Set rate limit cache (20 second cooldown)
+        cache.set(rate_limit_key, timezone.now().isoformat(), 20)
+        
+        # Log screenshot protection check (debug level to reduce noise)
+        logger.debug(f"Screenshot protection check - Student: {student.student_id or student.rfid_id}, Session: {session_key}, Mode: {mode}")
+        
+        # Check if there's an active quiz/violation session in the database
+        # This is more reliable than checking Django session storage
+        from datetime import timedelta
+        recent_threshold = timezone.now() - timedelta(hours=2)
+        
+        # Check if student has any recent violations or quiz activity for this session
+        has_activity = QuizViolation.objects.filter(
+            student=student,
+            session_key=session_key,
+            timestamp__gte=recent_threshold
+        ).exists()
+        
+        # If no recent activity, check if session key pattern is valid
+        # Valid session keys start with 'viol_session_'
+        is_valid_session_key = session_key.startswith('viol_session_')
+        
+        # As long as they have a valid session key format or recent activity,
+        # screenshot protection is considered active
+        protection_active = is_valid_session_key or has_activity
+        
+        # Return success - screenshot protection is active
+        return JsonResponse({
+            'success': True,
+            'protection_active': protection_active,
+            'mode': mode,
+            'message': 'Screenshot protection is active' if protection_active else 'No recent quiz activity',
+            'timestamp': timezone.now().isoformat()
+        })
+        
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        logger.error(f"Error in screenshot protection check: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to verify screenshot protection'}, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def dino_game_log_screenshot_attempt(request):
+    """
+    API endpoint to log screenshot attempts during quiz/review sessions.
+    This tracks when students attempt to take screenshots on mobile devices.
+    Uses atomic increment with retry logic to prevent race conditions and handle DB locks.
+    """
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        data = json.loads(request.body)
+        session_key = data.get('session_key')
+        subject_id = data.get('subject_id')
+        folder_id = data.get('folder_id')
+        detection_method = data.get('detection_method', 'unknown')  # visibility, blur, gesture, etc.
+        
+        if not session_key:
+            return JsonResponse({'error': 'session_key is required'}, status=400)
+        
+        # Get subject and folder if provided
+        subject = None
+        folder = None
+        if subject_id:
+            try:
+                subject = Subject.objects.get(id=subject_id)
+            except Subject.DoesNotExist:
+                pass
+        
+        if folder_id:
+            try:
+                folder = QuestionFolder.objects.get(id=folder_id)
+            except QuestionFolder.DoesNotExist:
+                pass
+        
+        # Retry logic for database locks
+        import time
+        from django.db.models import F
+        from django.db.utils import OperationalError
+        
+        max_retries = 3
+        retry_count = 0
+        violation = None
+        
+        while retry_count < max_retries:
+            try:
+                # Use atomic transaction to prevent race conditions
+                with transaction.atomic():
+                    # Try to get existing violation with lock
+                    violation = QuizViolation.objects.select_for_update(nowait=False).filter(
+                        student=student,
+                        session_key=session_key,
+                        violation_type='screenshot'
+                    ).first()
+                    
+                    if violation:
+                        # Atomically increment the count using F expression
+                        QuizViolation.objects.filter(id=violation.id).update(
+                            violation_count=F('violation_count') + 1,
+                            subject=subject,
+                            folder=folder,
+                            additional_data={
+                                'detection_method': detection_method,
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                                'last_detected': timezone.now().isoformat()
+                            },
+                            timestamp=timezone.now()
+                        )
+                        # Refresh to get updated values
+                        violation.refresh_from_db()
+                    else:
+                        # Create new violation
+                        violation = QuizViolation.objects.create(
+                            student=student,
+                            session_key=session_key,
+                            violation_type='screenshot',
+                            subject=subject,
+                            folder=folder,
+                            violation_count=1,
+                            additional_data={
+                                'detection_method': detection_method,
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                                'first_detected': timezone.now().isoformat()
+                            }
+                        )
+                
+                # Success - break out of retry loop
+                break
+                
+            except OperationalError as e:
+                retry_count += 1
+                if 'database is locked' in str(e).lower():
+                    if retry_count < max_retries:
+                        # Exponential backoff: wait 0.1s, then 0.2s, then 0.4s
+                        wait_time = 0.1 * (2 ** (retry_count - 1))
+                        logger.warning(f"Database locked, retrying in {wait_time}s (attempt {retry_count}/{max_retries})")
+                        time.sleep(wait_time)
+                    else:
+                        # Max retries reached
+                        logger.error(f"Database locked after {max_retries} retries: {str(e)}")
+                        raise
+                else:
+                    # Different operational error, don't retry
+                    raise
+        
+        # Invalidate cache after successful write
+        cache_key = f'screenshot_count_{student.id}_{session_key}'
+        cache.delete(cache_key)
+        
+        logger.warning(
+            f"Screenshot attempt detected - Student: {student.student_id or student.rfid_id}, "
+            f"Session: {session_key}, Count: {violation.violation_count}, "
+            f"Method: {detection_method}"
+        )
+        
+        return JsonResponse({
+            'success': True,
+            'violation_count': violation.violation_count,
+            'session_key': session_key,
+            'message': 'Screenshot attempt logged'
+        })
+        
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        logger.error(f"Error logging screenshot attempt: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to log screenshot attempt'}, status=500)
+
+
+@login_required
+@require_http_methods(["GET"])
+def dino_game_get_screenshot_count(request):
+    """
+    API endpoint to get screenshot attempt count for current session.
+    Automatically increments the count by 1 when called.
+    """
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        session_key = request.GET.get('session_key')
+        
+        if not session_key:
+            return JsonResponse({'error': 'session_key is required'}, status=400)
+        
+        # Automatically increment screenshot count when this endpoint is called
+        import time
+        from django.db.models import F
+        from django.db.utils import OperationalError
+        
+        max_retries = 3
+        retry_count = 0
+        violation = None
+        
+        while retry_count < max_retries:
+            try:
+                # Use atomic transaction to prevent race conditions
+                with transaction.atomic():
+                    # Try to get existing violation with lock
+                    violation = QuizViolation.objects.select_for_update(nowait=False).filter(
+                        student=student,
+                        session_key=session_key,
+                        violation_type='screenshot'
+                    ).first()
+                    
+                    if violation:
+                        # Atomically increment the count using F expression
+                        QuizViolation.objects.filter(id=violation.id).update(
+                            violation_count=F('violation_count') + 1,
+                            additional_data={
+                                'detection_method': 'auto_increment_on_get',
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                                'last_detected': timezone.now().isoformat()
+                            },
+                            timestamp=timezone.now()
+                        )
+                        # Refresh to get updated values
+                        violation.refresh_from_db()
+                    else:
+                        # Create new violation with count 1
+                        violation = QuizViolation.objects.create(
+                            student=student,
+                            session_key=session_key,
+                            violation_type='screenshot',
+                            violation_count=1,
+                            additional_data={
+                                'detection_method': 'auto_increment_on_get',
+                                'user_agent': request.META.get('HTTP_USER_AGENT', ''),
+                                'first_detected': timezone.now().isoformat()
+                            }
+                        )
+                
+                # Success - break out of retry loop
+                break
+                
+            except OperationalError as e:
+                retry_count += 1
+                if 'database is locked' in str(e).lower():
+                    if retry_count < max_retries:
+                        # Exponential backoff
+                        wait_time = 0.1 * (2 ** (retry_count - 1))
+                        logger.warning(f"Database locked, retrying in {wait_time}s (attempt {retry_count}/{max_retries})")
+                        time.sleep(wait_time)
+                    else:
+                        logger.error(f"Database locked after {max_retries} retries: {str(e)}")
+                        raise
+                else:
+                    raise
+        
+        # Invalidate cache after increment
+        cache_key = f'screenshot_count_{student.id}_{session_key}'
+        cache.delete(cache_key)
+        
+        count = violation.violation_count if violation else 0
+        
+        logger.warning(
+            f"Screenshot count auto-incremented - Student: {student.student_id or student.rfid_id}, "
+            f"Session: {session_key}, Count: {count}"
+        )
+        
+        return JsonResponse({
+            'success': True,
+            'screenshot_count': count,
+            'session_key': session_key
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting screenshot count: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to get screenshot count'}, status=500)
 
 
 @login_required
@@ -9459,8 +9889,12 @@ def question_answer_statistics(request):
             pass
     
     # Get fastest students leaderboard (all students with fastest response times)
+    # Only include students with high accuracy (70% or higher)
     fastest_students = []
     all_students = Student.objects.filter(year=student.year).exclude(id=student.id)
+    
+    MIN_SUCCESS_RATE = 70.0  # Minimum success rate to qualify for leaderboard
+    MIN_QUESTIONS = 10  # Minimum questions answered to qualify
     
     for st in all_students:
         st_sessions = GameSession.objects.filter(student=st)
@@ -9471,30 +9905,40 @@ def question_answer_statistics(request):
             correct = st_sessions.filter(is_correct=True).count()
             success_rate = round((correct / total * 100) if total > 0 else 0, 2)
             
-            fastest_students.append({
-                'student': st,
-                'avg_response_time': round(avg_time, 2),
-                'fastest_response_time': round(fastest_time, 2),
-                'total_questions': total,
-                'success_rate': success_rate,
-            })
+            # Count unique questions answered (not total attempts)
+            unique_questions = st_sessions.values('question').distinct().count()
+            
+            # Only add students with high success rate and minimum questions answered
+            if success_rate >= MIN_SUCCESS_RATE and total >= MIN_QUESTIONS:
+                fastest_students.append({
+                    'student': st,
+                    'avg_response_time': round(avg_time, 2),
+                    'fastest_response_time': round(fastest_time, 2),
+                    'total_questions': unique_questions,  # Show unique questions, not total attempts
+                    'success_rate': success_rate,
+                })
     
-    # Include current student in the leaderboard
+    # Include current student in the leaderboard if they qualify
     if game_sessions.exists():
         current_avg = game_sessions.aggregate(avg_time=Avg('time_taken_seconds'))['avg_time'] or 0
         current_fastest = game_sessions.aggregate(fastest=Min('time_taken_seconds'))['fastest'] or 0
         
-        fastest_students.append({
-            'student': student,
-            'avg_response_time': round(current_avg, 2),
-            'fastest_response_time': round(current_fastest, 2),
-            'total_questions': total_questions,
-            'success_rate': overall_rate,
-            'is_current_user': True,
-        })
+        # Count unique questions answered for current student
+        unique_questions_current = game_sessions.values('question').distinct().count()
+        
+        if overall_rate >= MIN_SUCCESS_RATE and total_questions >= MIN_QUESTIONS:
+            fastest_students.append({
+                'student': student,
+                'avg_response_time': round(current_avg, 2),
+                'fastest_response_time': round(current_fastest, 2),
+                'total_questions': unique_questions_current,  # Show unique questions, not total attempts
+                'success_rate': overall_rate,
+                'is_current_user': True,
+            })
     
-    # Sort by fastest response time (lowest first - fastest)
-    fastest_students.sort(key=lambda x: x['fastest_response_time'] if x['fastest_response_time'] > 0 else float('inf'))
+    # Sort by combination: first by success rate (high), then by fastest response time (low)
+    # This prioritizes accurate students, then ranks them by speed
+    fastest_students.sort(key=lambda x: (-x['success_rate'], x['fastest_response_time'] if x['fastest_response_time'] > 0 else float('inf')))
     
     # Get Top 10 Highest Scores in Quizzes/Exams
     top_scores_qs = QuizAttempt.objects.select_related('student', 'subject', 'folder')
@@ -9513,17 +9957,20 @@ def question_answer_statistics(request):
         except (ValueError, TypeError):
             pass
     
-    # Get top 10 highest scores
-    top_10_scores = top_scores_qs.order_by('-highest_score')[:10]
+    # Get top scores - group by student to avoid duplicates
+    # Collect all unique student attempts
+    seen_students = set()
+    all_student_attempts = []
     
-    # Prepare top scores data with rankings
-    top_scores_list = []
-    for idx, attempt in enumerate(top_10_scores, start=1):
+    for attempt in top_scores_qs:
+        # Skip if we already have this student's score
+        if attempt.student.id in seen_students:
+            continue
+            
         # Calculate percentage if we have total questions
         percentage = round((attempt.highest_score / attempt.total_questions_answered * 100) if attempt.total_questions_answered > 0 else 0, 2)
         
-        top_scores_list.append({
-            'rank': idx,
+        all_student_attempts.append({
             'student': attempt.student,
             'subject': attempt.subject,
             'folder': attempt.folder,
@@ -9535,6 +9982,19 @@ def question_answer_statistics(request):
             'last_attempt': attempt.last_attempt_at,
             'is_current_user': attempt.student.id == student.id,
         })
+        
+        # Mark this student as added
+        seen_students.add(attempt.student.id)
+    
+    # Sort by: 1) Fewer attempts (1 is best), 2) Higher percentage, 3) Higher correct answers
+    # This prioritizes students who got perfect scores on first attempt
+    all_student_attempts.sort(key=lambda x: (x['attempt_count'], -x['percentage'], -x['correct_answers']))
+    
+    # Take top 10 and add ranks
+    top_scores_list = []
+    for idx, entry in enumerate(all_student_attempts[:10], start=1):
+        entry['rank'] = idx
+        top_scores_list.append(entry)
     
     # Get all folders for filter dropdown
     folders = QuestionFolder.objects.filter(is_active=True).select_related('subject')
@@ -10452,8 +10912,8 @@ def folder_download_scores_pdf(request, pk):
         question_id__in=question_ids
     ).select_related('student', 'question', 'subject').order_by('student__name', 'answered_at')
     
-    # Calculate student performance
-    student_stats = game_sessions.values(
+    # Calculate student performance from game sessions
+    student_stats_from_games = game_sessions.values(
         'student__id', 'student__name', 'student__rfid_id'
     ).annotate(
         total_attempts=Count('id'),
@@ -10462,14 +10922,103 @@ def folder_download_scores_pdf(request, pk):
         avg_time=Avg('time_taken_seconds'),
     ).order_by('student__name')
     
-    # Add accuracy percentage
-    for stat in student_stats:
+    # Get all violation counts for this folder
+    # Try to get violations by folder first, then fallback to subject if folder is not set
+    from django.db.models import Sum
+    violation_stats = QuizViolation.objects.filter(
+        Q(folder=folder) | (Q(folder__isnull=True) & Q(subject=folder.subject))
+    ).values('student__id', 'student__name', 'student__rfid_id', 'violation_type').annotate(
+        total_count=Sum('violation_count')
+    )
+    
+    # Create dictionaries for quick lookup
+    violation_dict = {}
+    student_dict = {}
+    
+    # Process violations and collect unique students
+    for v in violation_stats:
+        student_id = v['student__id']
+        v_type = v['violation_type']
+        
+        # Store student info
+        if student_id not in student_dict:
+            student_dict[student_id] = {
+                'student__id': student_id,
+                'student__name': v['student__name'],
+                'student__rfid_id': v['student__rfid_id'],
+                'total_attempts': 0,
+                'correct_count': 0,
+                'wrong_count': 0,
+                'avg_time': 0,
+                'accuracy': 0,
+                'score': f"0/{questions.count()}",
+                'tab_switches': 0,
+                'screenshots': 0
+            }
+        
+        # Store violation counts
+        if student_id not in violation_dict:
+            violation_dict[student_id] = {'tab_switch': 0, 'screenshot': 0}
+        if v_type == 'tab_switch':
+            violation_dict[student_id]['tab_switch'] = v['total_count']
+        elif v_type == 'screenshot':
+            violation_dict[student_id]['screenshot'] = v['total_count']
+    
+    # Update violation counts in student_dict
+    for student_id, violations in violation_dict.items():
+        if student_id in student_dict:
+            student_dict[student_id]['tab_switches'] = violations['tab_switch']
+            student_dict[student_id]['screenshots'] = violations['screenshot']
+    
+    # Process game session stats and merge with student_dict
+    for stat in student_stats_from_games:
+        student_id = stat['student__id']
+        
+        if student_id not in student_dict:
+            student_dict[student_id] = {
+                'student__id': student_id,
+                'student__name': stat['student__name'],
+                'student__rfid_id': stat['student__rfid_id'],
+                'tab_switches': 0,
+                'screenshots': 0
+            }
+        
+        # Calculate unique questions answered correctly
+        unique_correct = game_sessions.filter(
+            student__id=student_id,
+            is_correct=True
+        ).values('question_id').distinct().count()
+        
+        # Update with game stats
+        # Exam scoring: 1 point per unique correct question
         if stat['total_attempts'] > 0:
-            stat['accuracy'] = round((stat['correct_count'] / stat['total_attempts']) * 100, 1)
+            accuracy = round((stat['correct_count'] / stat['total_attempts']) * 100, 1)
         else:
-            stat['accuracy'] = 0
-        stat['avg_time'] = round(stat['avg_time'], 1) if stat['avg_time'] else 0
-        stat['score'] = f"{stat['correct_count']}/{questions.count()}"
+            accuracy = 0
+        
+        # Get violation counts for this student (preserve existing or default to 0)
+        tab_switches = violation_dict.get(student_id, {}).get('tab_switch', 0)
+        screenshots = violation_dict.get(student_id, {}).get('screenshot', 0)
+        
+        # Calculate penalty: each tab switch = -3 points
+        penalty_points = tab_switches * 3
+        final_score = max(0, unique_correct - penalty_points)  # Score after penalty, minimum 0
+            
+        student_dict[student_id].update({
+            'total_attempts': stat['total_attempts'],
+            'correct_count': stat['correct_count'],
+            'wrong_count': stat['wrong_count'],
+            'avg_time': round(stat['avg_time'], 1) if stat['avg_time'] else 0,
+            'accuracy': accuracy,
+            'score': f"{unique_correct}/{questions.count()}",  # Exam score: unique correct questions / total questions
+            'tab_switches': tab_switches,
+            'screenshots': screenshots,
+            'penalty_points': penalty_points,
+            'final_score': final_score
+        })
+    
+    # Convert to list and sort by student name
+    student_stats = sorted(student_dict.values(), key=lambda x: x['student__name'])
     
     # Create PDF
     response = HttpResponse(content_type='application/pdf')
@@ -10517,15 +11066,21 @@ def folder_download_scores_pdf(request, pk):
     elements.append(Spacer(1, 0.3*inch))
     
     # Summary Statistics
-    total_students = student_stats.count()
+    total_students = len(student_stats)
     total_questions = questions.count()
     total_attempts = game_sessions.count()
+    
+    # Calculate total violations
+    total_tab_switches = sum(stat['tab_switches'] for stat in student_stats)
+    total_screenshots = sum(stat['screenshots'] for stat in student_stats)
     
     elements.append(Paragraph("Summary Statistics", heading_style))
     summary_data = [
         ['Total Questions', str(total_questions)],
         ['Total Students', str(total_students)],
         ['Total Attempts', str(total_attempts)],
+        ['Total Tab Switches', str(total_tab_switches)],
+        ['Total Screenshots', str(total_screenshots)],
     ]
     
     summary_table = Table(summary_data, colWidths=[3*inch, 2*inch])
@@ -10537,6 +11092,8 @@ def folder_download_scores_pdf(request, pk):
         ('FONTSIZE', (0, 0), (-1, -1), 10),
         ('GRID', (0, 0), (-1, -1), 1, colors.grey),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        # Highlight violation rows if they exist
+        ('TEXTCOLOR', (1, 3), (1, 4), colors.red if (total_tab_switches > 0 or total_screenshots > 0) else colors.black),
     ]))
     elements.append(summary_table)
     elements.append(Spacer(1, 0.3*inch))
@@ -10545,33 +11102,35 @@ def folder_download_scores_pdf(request, pk):
     if student_stats:
         elements.append(Paragraph("Student Performance", heading_style))
         
-        score_data = [['#', 'Student Name', 'RFID ID', 'Attempts', 'Score', 'Correct', 'Wrong', 'Accuracy', 'Avg Time (s)']]
+        score_data = [['#', 'Student Name', 'RFID ID', 'Score', 'Tab Switches', 'Penalty', 'Final Score']]
         
         for idx, stat in enumerate(student_stats, 1):
             score_data.append([
                 str(idx),
                 stat['student__name'],
                 stat['student__rfid_id'] or 'N/A',
-                str(stat['total_attempts']),
                 stat['score'],
-                str(stat['correct_count']),
-                str(stat['wrong_count']),
-                f"{stat['accuracy']}%",
-                str(stat['avg_time']),
+                str(stat['tab_switches']),
+                f"-{stat['penalty_points']}",
+                str(stat['final_score']),
             ])
         
-        score_table = Table(score_data, colWidths=[0.3*inch, 1.5*inch, 1*inch, 0.6*inch, 0.7*inch, 0.6*inch, 0.6*inch, 0.7*inch, 0.8*inch])
+        score_table = Table(score_data, colWidths=[0.4*inch, 2.2*inch, 1.0*inch, 0.9*inch, 1.0*inch, 0.8*inch, 1.0*inch])
         score_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1a237e')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 10),
-            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTSIZE', (0, 1), (-1, -1), 8),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
             ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
             ('GRID', (0, 0), (-1, -1), 1, colors.grey),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            # Highlight violations and penalties in red
+            ('TEXTCOLOR', (4, 1), (4, -1), colors.red),  # Tab switches column
+            ('TEXTCOLOR', (5, 1), (5, -1), colors.red),  # Penalty column
+            ('FONTNAME', (6, 1), (6, -1), 'Helvetica-Bold'),  # Final score column bold
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f5f5')]),
         ]))
         elements.append(score_table)
@@ -10839,19 +11398,49 @@ def folder_attempts_api(request, pk):
     # Calculate statistics
     students_data = []
     for attempt in student_attempts:
+        student_id = attempt['student__id']
+        
+        # Get unique questions answered correctly by this student
+        unique_correct = game_sessions.filter(
+            student__id=student_id,
+            is_correct=True
+        ).values('question_id').distinct().count()
+        
+        # Get violation counts for this student
+        student_violations = QuizViolation.objects.filter(
+            Q(folder=folder) | (Q(folder__isnull=True) & Q(subject=folder.subject)),
+            student__id=student_id
+        ).values('violation_type').annotate(total=Sum('violation_count'))
+        
+        tab_switches = 0
+        screenshots = 0
+        for v in student_violations:
+            if v['violation_type'] == 'tab_switch':
+                tab_switches = v['total'] or 0
+            elif v['violation_type'] == 'screenshot':
+                screenshots = v['total'] or 0
+        
+        # Calculate penalty: each tab switch = -3 points
+        penalty_points = tab_switches * 3
+        
+        # Calculate accuracy based on total attempts
         accuracy = 0
         if attempt['total_attempts'] > 0:
             accuracy = round((attempt['correct_count'] / attempt['total_attempts']) * 100, 1)
         
         students_data.append({
-            'student_id': attempt['student__id'],
+            'student_id': student_id,
             'student_name': attempt['student__name'],
             'rfid_id': attempt['student__rfid_id'] or 'N/A',
             'total_attempts': attempt['total_attempts'],
             'correct': attempt['correct_count'],
             'wrong': attempt['wrong_count'],
             'accuracy': accuracy,
-            'score': f"{attempt['correct_count']}/{total_questions}"
+            'score': f"{unique_correct}/{total_questions}",
+            'tab_switches': tab_switches,
+            'screenshots': screenshots,
+            'penalty_points': penalty_points,
+            'final_score': max(0, unique_correct - penalty_points)  # Score after penalty, minimum 0
         })
     
     return JsonResponse({

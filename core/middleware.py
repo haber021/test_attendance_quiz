@@ -1,11 +1,17 @@
 """
-Custom middleware for mobile connection optimization
+Custom middleware for mobile connection optimization and request handling
 """
 from django.utils.deprecation import MiddlewareMixin
 from django.contrib.sessions.exceptions import SessionInterrupted
 from django.contrib.sessions.middleware import SessionMiddleware as DjangoSessionMiddleware
 from django.shortcuts import redirect
 from django.utils import timezone
+from django.db import connection, reset_queries
+from django.conf import settings
+import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 try:
     from attendance.models import SystemSettings, Attendance
@@ -234,78 +240,106 @@ class SemesterRolloverMiddleware(MiddlewareMixin):
         return None
 
 
-class StudentAutoLogoutMiddleware(MiddlewareMixin):
+class RequestOptimizationMiddleware(MiddlewareMixin):
     """
-    Middleware to automatically logout students after 10 minutes of inactivity.
-    Only affects student accounts, not advisers or admin users.
+    Middleware to optimize request/response handling for better performance
+    - Monitors slow requests
+    - Manages database connections
+    - Adds performance headers
+    - Handles connection pooling
+    """
+    
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.slow_threshold = getattr(settings, 'SLOW_REQUEST_THRESHOLD', 1.0)
+        super().__init__(get_response)
+    
+    def process_request(self, request):
+        """Mark request start time and initialize tracking"""
+        request._start_time = time.time()
+        request._initial_queries = len(connection.queries) if settings.DEBUG else 0
+        return None
+    
+    def process_response(self, request, response):
+        """Add performance metrics and optimize response"""
+        # Calculate request duration
+        if hasattr(request, '_start_time'):
+            duration = time.time() - request._start_time
+            
+            # Add performance timing header
+            response['X-Request-Time'] = f'{duration:.3f}s'
+            
+            # Log slow requests
+            if duration > self.slow_threshold:
+                query_count = 0
+                if settings.DEBUG and hasattr(request, '_initial_queries'):
+                    query_count = len(connection.queries) - request._initial_queries
+                
+                logger.warning(
+                    f'Slow request: {request.method} {request.path} '
+                    f'took {duration:.2f}s with {query_count} queries'
+                )
+        
+        # Close old database connections to prevent connection pool exhaustion
+        if not settings.DEBUG:
+            from django.db import close_old_connections
+            close_old_connections()
+        
+        # Add cache headers for API responses
+        if request.path.startswith('/api/') and response.status_code == 200:
+            if 'Cache-Control' not in response:
+                # Cache GET requests for 30 seconds
+                if request.method == 'GET':
+                    response['Cache-Control'] = 'public, max-age=30'
+        
+        return response
+
+
+class DatabaseConnectionPoolMiddleware(MiddlewareMixin):
+    """
+    Middleware to manage database connection pooling efficiently
+    Ensures connections are properly closed and reused
     """
     
     def process_request(self, request):
-        if not request.user.is_authenticated:
-            return None
-        
-        # Exclude admin and staff users from auto-logout
-        if request.user.is_staff or request.user.is_superuser:
-            return None
-        
-        # Exclude adviser users from auto-logout
-        if hasattr(request.user, 'adviser_profile'):
-            return None
-        
-        # Only apply auto-logout to students
-        if not hasattr(request.user, 'student_profile'):
-            return None
-        
-        # Exclude dino-game and related API endpoints from auto-logout
-        # This prevents students from being logged out during quiz gameplay
-        excluded_paths = [
-            '/student/dino-game/',
-            '/api/dino-game/questions/',
-            '/api/dino-game/save-answer/',
-            '/api/dino-game/complete-quiz/',
-        ]
-        if any(request.path.startswith(path) for path in excluded_paths):
-            return None
-        
-        # Get current time
-        now = timezone.now()
-        
-        # Get last activity time from session
-        last_activity = request.session.get('last_activity')
-        
-        if last_activity:
-            # Convert string to datetime if needed
-            if isinstance(last_activity, str):
-                from datetime import datetime
-                try:
-                    last_activity = datetime.fromisoformat(last_activity)
-                    # Make it timezone-aware if needed
-                    if last_activity.tzinfo is None:
-                        last_activity = timezone.make_aware(last_activity)
-                except Exception:
-                    # If parsing fails, treat as if no last_activity exists
-                    last_activity = None
-            
-            if last_activity:
-                # Calculate time since last activity
-                inactive_duration = now - last_activity
-                
-                # If inactive for more than 2 minutes (120 seconds), logout
-                if inactive_duration.total_seconds() > 60:
-                    from django.contrib.auth import logout
-                    from django.contrib import messages
-                    
-                    # Store a flag to show the logout message
-                    request.session['auto_logged_out'] = True
-                    
-                    # Logout the student
-                    logout(request)
-                    
-                    # Redirect to student login
-                    return redirect('/student/login/')
-        
-        # Update last activity time in session
-        request.session['last_activity'] = now.isoformat()
-        
+        """Ensure we start with a fresh connection state"""
+        if settings.DEBUG:
+            # Reset query log in DEBUG mode to prevent memory leak
+            reset_queries()
         return None
+    
+    def process_response(self, request, response):
+        """Close old connections after response"""
+        from django.db import close_old_connections
+        close_old_connections()
+        return response
+    
+    def process_exception(self, request, exception):
+        """Close connections on exception"""
+        from django.db import close_old_connections
+        close_old_connections()
+        return None
+
+
+class ResponseCompressionMiddleware(MiddlewareMixin):
+    """
+    Middleware to add compression hints for large responses
+    Works with GZipMiddleware to optimize data transfer
+    """
+    
+    def process_response(self, request, response):
+        """Add compression metadata to help optimize transfer"""
+        # Check if response should be compressed
+        if hasattr(response, 'content') and len(response.content) > 1024:
+            # Add vary header for proper caching with compression
+            vary_headers = response.get('Vary', '')
+            if 'Accept-Encoding' not in vary_headers:
+                if vary_headers:
+                    response['Vary'] = f'{vary_headers}, Accept-Encoding'
+                else:
+                    response['Vary'] = 'Accept-Encoding'
+        
+        return response
+
+
 

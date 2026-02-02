@@ -902,317 +902,116 @@
     </nav>
     {% endif %}
     
-    <!-- Student Auto-Logout Timer (only for students) -->
+    <!-- Dinosaur Game Button (only for students) -->
     {% if user.is_authenticated and user.student_profile %}
-    <div id="logoutTimer" class="logout-timer">
-        <div class="timer-header" id="timerDragHandle">
-            <i class="bi bi-arrows-move timer-drag-icon"></i>
-            <i class="bi bi-clock-history"></i>
-            <a href="{% url 'dino_game' %}" target="_blank" class="dino-game-link" data-no-drag="true">
-                <span>Dinosaur Game</span>
-            </a>
-            <i class="bi bi-chevron-left timer-toggle-icon" id="timerToggleIcon"></i>
-        </div>
-        <div class="timer-content" id="timerContent" style="display: none;">
-            <div class="timer-display" id="timerDisplay">2:00</div>
-            <div class="timer-message">Auto-logout in</div>
-            <div class="timer-progress">
-                <div class="timer-progress-bar" id="timerProgressBar"></div>
-            </div>
-        </div>
+    <div id="dinoGameWidget" class="dino-game-widget">
+        <a href="{% url 'dino_game' %}" target="_blank" class="dino-game-link" id="dinoGameLink">
+            <i class="bi bi-controller"></i>
+            <span>Play Game</span>
+        </a>
     </div>
     <style>
-        .logout-timer {
+        .dino-game-widget {
             position: fixed;
-            left: 20px;
-            top: 100px;
-            background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-            border-radius: 16px;
-            padding: 20px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            right: 20px;
+            bottom: 20px;
             z-index: 1000;
-            width: 200px;
-            text-align: center;
-            border: 2px solid #e2e8f0;
-            transition: opacity 0.5s ease, left 0.3s ease, top 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
-            user-select: none;
-            opacity: 0.25;
+            transition: transform 0.3s ease, opacity 0.3s ease;
         }
-        .logout-timer:hover {
-            box-shadow: 0 12px 50px rgba(0, 0, 0, 0.2);
-            opacity: 1;
+        
+        .dino-game-widget.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(20px);
         }
-        .logout-timer.active {
-            opacity: 1;
-        }
-        .logout-timer.dragging {
-            cursor: grabbing !important;
-            box-shadow: 0 15px 60px rgba(0, 0, 0, 0.3);
-            opacity: 1;
-            transition: box-shadow 0.3s ease;
-        }
-        .logout-timer.at-edge {
-            transform: translateX(0);
-        }
-        .logout-timer.at-edge.edge-left {
-            border-top-left-radius: 0;
-            border-bottom-left-radius: 0;
-        }
-        .logout-timer.at-edge.edge-right {
-            border-top-right-radius: 0;
-            border-bottom-right-radius: 0;
-        }
-        .logout-timer.at-edge.edge-top {
-            border-top-left-radius: 0;
-            border-top-right-radius: 0;
-        }
-        .logout-timer.at-edge.edge-bottom {
-            border-bottom-left-radius: 0;
-            border-bottom-right-radius: 0;
-        }
-        .logout-timer.collapsed {
-            width: 60px;
-            padding: 12px;
-        }
-        .logout-timer.collapsed .timer-content {
-            max-height: 0 !important;
-            opacity: 0 !important;
-            overflow: hidden !important;
-            margin-top: 0 !important;
-            display: none !important;
-        }
-        .logout-timer.collapsed .timer-header span {
-            display: none;
-        }
-        .logout-timer.collapsed .timer-header a.dino-game-link {
-            display: none;
-        }
-        .logout-timer.collapsed .timer-toggle-icon {
-            transform: rotate(180deg);
-        }
-        .timer-header {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            color: #059669;
-            font-weight: 600;
-            font-size: 0.9rem;
-            margin-bottom: 12px;
-            position: relative;
-            cursor: grab;
-        }
-        .timer-header:active {
-            cursor: grabbing;
-        }
-        .timer-header a.dino-game-link {
-            pointer-events: auto;
-            z-index: 10;
-            position: relative;
+        
+        .dino-game-widget .dino-game-link {
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            padding: 6px 10px;
-            min-height: 32px;
-            min-width: 90px;
-            border-radius: 6px;
-            background-color: rgba(255, 255, 255, 0.8);
-            border: 2px solid rgba(5, 150, 105, 0.2);
-            transition: all 0.2s ease;
-            touch-action: manipulation;
-            -webkit-tap-highlight-color: rgba(5, 150, 105, 0.2);
-            cursor: pointer;
-            color: inherit;
+            gap: 8px;
+            padding: 12px 20px;
+            background: linear-gradient(135deg, #059669 0%, #047857 100%);
+            color: white;
             text-decoration: none;
-        }
-        .timer-header a.dino-game-link:hover {
-            background-color: rgba(5, 150, 105, 0.15);
-            border-color: rgba(5, 150, 105, 0.4);
-            transform: translateY(-1px);
-            box-shadow: 0 2px 8px rgba(5, 150, 105, 0.2);
-        }
-        .timer-header a.dino-game-link:active {
-            background-color: rgba(5, 150, 105, 0.25);
-            transform: translateY(0);
-            box-shadow: 0 1px 4px rgba(5, 150, 105, 0.3);
-        }
-        .timer-header a.dino-game-link span {
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
             font-weight: 600;
-            font-size: 0.8rem;
+            font-size: 0.95rem;
+            transition: all 0.3s ease;
         }
-        .timer-drag-icon {
-            position: absolute;
-            left: -10px;
-            font-size: 1rem;
-            opacity: 0.4;
-            transition: opacity 0.3s ease;
+        
+        .dino-game-widget .dino-game-link:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(5, 150, 105, 0.4);
+            background: linear-gradient(135deg, #047857 0%, #059669 100%);
         }
-        .logout-timer:hover .timer-drag-icon {
-            opacity: 0.7;
+        
+        .dino-game-widget .dino-game-link:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 8px rgba(5, 150, 105, 0.3);
         }
-        .logout-timer.collapsed .timer-header {
-            margin-bottom: 0;
-        }
-        .timer-header i {
+        
+        .dino-game-widget .dino-game-link i {
             font-size: 1.2rem;
         }
-        .timer-toggle-icon {
-            position: absolute;
-            right: -10px;
-            transition: transform 0.3s ease;
-            font-size: 0.9rem;
-            opacity: 0.6;
-        }
-        .timer-toggle-icon:hover {
-            opacity: 1;
-        }
-        .timer-content {
-            max-height: 500px;
-            opacity: 1;
-            transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
-        }
-        .timer-display {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: #059669;
-            margin: 10px 0;
-            font-family: 'Courier New', monospace;
-            transition: color 0.3s ease;
-        }
-        .timer-display.warning {
-            color: #f59e0b;
-            animation: pulse-warning 1s infinite;
-        }
-        .timer-display.danger {
-            color: #ef4444;
-            animation: pulse-danger 0.5s infinite;
-        }
-        @keyframes pulse-warning {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.05); }
-        }
-        @keyframes pulse-danger {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.1); }
-        }
-        .timer-message {
-            color: #64748b;
-            font-size: 0.85rem;
-            margin-bottom: 12px;
-        }
-        .timer-progress {
-            width: 100%;
-            height: 8px;
-            background: #e2e8f0;
-            border-radius: 4px;
-            overflow: hidden;
-            margin-top: 12px;
-        }
-        .timer-progress-bar {
-            height: 100%;
-            background: linear-gradient(90deg, #059669 0%, #047857 100%);
-            width: 100%;
-            transition: width 1s linear, background 0.3s ease;
-        }
-        .timer-progress-bar.warning {
-            background: linear-gradient(90deg, #f59e0b 0%, #d97706 100%);
-        }
-        .timer-progress-bar.danger {
-            background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
-        }
+        
         @media (max-width: 768px) {
-            .logout-timer {
-                left: auto;
-                right: 8px;
-                top: 60px;
-                width: 42px;
-                height: 42px;
-                padding: 5px;
-                opacity: 0.95;
+            .dino-game-widget {
+                right: 12px;
+                bottom: 12px;
+            }
+            
+            .dino-game-widget .dino-game-link {
+                padding: 10px 16px;
+                font-size: 0.85rem;
                 border-radius: 10px;
             }
-            .logout-timer.collapsed {
-                width: 42px;
-                height: 42px;
-                padding: 5px;
-            }
-            .logout-timer:not(.collapsed) {
-                width: auto;
-                height: auto;
-                max-width: 220px;
-                padding: 8px;
-                right: 8px;
-            }
-            .timer-display {
-                font-size: 1.2rem;
-            }
-            .timer-header {
-                font-size: 0.65rem;
-                gap: 3px;
-                margin-bottom: 5px;
-                flex-wrap: nowrap;
-            }
-            .timer-header a.dino-game-link {
-                padding: 5px 8px;
-                min-height: 32px;
-                min-width: 80px;
-                font-size: 0.7rem;
-                border-width: 1.5px;
-                background-color: rgba(255, 255, 255, 0.95);
-                border-radius: 5px;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-            }
-            .timer-header a.dino-game-link span {
-                white-space: nowrap;
-                font-weight: 600;
-                font-size: 0.7rem;
-            }
-            .timer-header a.dino-game-link:active {
-                background-color: rgba(5, 150, 105, 0.3);
-                transform: scale(0.97);
-            }
-            .timer-drag-icon {
+            
+            .dino-game-widget .dino-game-link span {
                 display: none;
             }
-            .timer-header i.bi-clock-history {
-                font-size: 1.1rem;
-            }
-            .logout-timer.collapsed .timer-header i.bi-clock-history {
+            
+            .dino-game-widget .dino-game-link i {
                 font-size: 1.4rem;
-            }
-            .logout-timer.collapsed .timer-header {
-                margin-bottom: 0;
-                justify-content: center;
-            }
-            /* Make toggle icon more prominent on mobile */
-            .timer-toggle-icon {
-                font-size: 0.9rem;
-                opacity: 1;
-                position: static;
-                margin-left: auto;
-            }
-            .logout-timer.collapsed .timer-toggle-icon {
-                transform: rotate(180deg);
-                font-size: 0.7rem;
-            }
-            /* Ensure timer doesn't interfere with content */
-            .logout-timer {
-                z-index: 999;
-            }
-            /* Adjust timer content spacing */
-            .timer-content {
-                margin-top: 5px;
-            }
-            .timer-message {
-                font-size: 0.7rem;
-                margin-bottom: 8px;
-            }
-            .timer-progress {
-                height: 6px;
-                margin-top: 8px;
             }
         }
     </style>
+    <script>
+        (function() {
+            const dinoGameWidget = document.getElementById('dinoGameWidget');
+            const dinoGameLink = document.getElementById('dinoGameLink');
+            let gameWindow = null;
+            let checkInterval = null;
+            
+            if (dinoGameLink) {
+                dinoGameLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    
+                    // Open the game in a new window
+                    gameWindow = window.open(this.href, 'DinoGame');
+                    
+                    // Hide the button
+                    dinoGameWidget.classList.add('hidden');
+                    
+                    // Check if the game window is still open
+                    clearInterval(checkInterval);
+                    checkInterval = setInterval(function() {
+                        if (gameWindow && gameWindow.closed) {
+                            // Game window closed, show the button again
+                            dinoGameWidget.classList.remove('hidden');
+                            clearInterval(checkInterval);
+                            gameWindow = null;
+                        }
+                    }, 500);
+                });
+            }
+            
+            // Check if user is on the dino game page itself
+            if (window.location.pathname === '/student/dino-game/') {
+                dinoGameWidget.style.display = 'none';
+            }
+        })();
+    </script>
     {% endif %}
     
 <div class="container-fluid">
@@ -2099,332 +1898,6 @@
             });
         })();
     </script>
-    
-    <!-- Student Auto-Logout Timer Script -->
-    {% if user.is_authenticated and user.student_profile %}
-    <script>
-        (function() {
-            // Disable auto-logout on dino-game page
-            if (window.location.pathname === '/student/dino-game/') {
-                // Hide the timer element if it exists
-                const timerEl = document.getElementById('logoutTimer');
-                if (timerEl) {
-                    timerEl.style.display = 'none';
-                }
-                return;
-            }
-            
-            const TIMEOUT_SECONDS = 120; // 2 minutes
-            let remainingSeconds = TIMEOUT_SECONDS;
-            let timerInterval;
-            
-            const timerDisplay = document.getElementById('timerDisplay');
-            const timerProgressBar = document.getElementById('timerProgressBar');
-            
-            function formatTime(seconds) {
-                const mins = Math.floor(seconds / 60);
-                const secs = seconds % 60;
-                return `${mins}:${secs.toString().padStart(2, '0')}`;
-            }
-            
-            function updateTimerDisplay() {
-                timerDisplay.textContent = formatTime(remainingSeconds);
-                const percentage = (remainingSeconds / TIMEOUT_SECONDS) * 100;
-                timerProgressBar.style.width = percentage + '%';
-                
-                // Update colors based on remaining time
-                if (remainingSeconds <= 30) {
-                    timerDisplay.classList.add('danger');
-                    timerDisplay.classList.remove('warning');
-                    timerProgressBar.classList.add('danger');
-                    timerProgressBar.classList.remove('warning');
-                } else if (remainingSeconds <= 60) {
-                    timerDisplay.classList.add('warning');
-                    timerDisplay.classList.remove('danger');
-                    timerProgressBar.classList.add('warning');
-                    timerProgressBar.classList.remove('danger');
-                } else {
-                    timerDisplay.classList.remove('warning', 'danger');
-                    timerProgressBar.classList.remove('warning', 'danger');
-                }
-                
-                if (remainingSeconds <= 0) {
-                    clearInterval(timerInterval);
-                    // Redirect to logout after timer expires
-                    window.location.href = '/student/logout/';
-                } else {
-                    remainingSeconds--;
-                }
-            }
-            
-            function resetTimer() {
-                remainingSeconds = TIMEOUT_SECONDS;
-                updateTimerDisplay();
-            }
-            
-            // Toggle timer visibility and dragging functionality
-            const logoutTimerEl = document.getElementById('logoutTimer');
-            const timerContent = document.getElementById('timerContent');
-            const timerDragHandle = document.getElementById('timerDragHandle');
-            const timerToggleIcon = document.getElementById('timerToggleIcon');
-            
-            let isDragging = false;
-            let dragStartX, dragStartY, timerStartX, timerStartY;
-            
-            // Helper function to get client coordinates from mouse or touch event
-            function getClientCoords(e) {
-                if (e.touches && e.touches.length > 0) {
-                    return { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY };
-                }
-                return { clientX: e.clientX, clientY: e.clientY };
-            }
-            
-            // Start dragging - handle both mouse and touch
-            function startDrag(e) {
-                // Don't drag if clicking on the toggle icon or game link
-                if (e.target === timerToggleIcon || e.target.closest('.timer-toggle-icon')) {
-                    return;
-                }
-                if (e.target.closest('.dino-game-link') || e.target.closest('[data-no-drag="true"]')) {
-                    return;
-                }
-                
-                isDragging = true;
-                logoutTimerEl.classList.add('dragging');
-                
-                const coords = getClientCoords(e);
-                dragStartX = coords.clientX;
-                dragStartY = coords.clientY;
-                
-                const rect = logoutTimerEl.getBoundingClientRect();
-                timerStartX = rect.left;
-                timerStartY = rect.top;
-                
-                e.preventDefault();
-            }
-            
-            // Move timer - handle both mouse and touch
-            function moveDrag(e) {
-                if (!isDragging) return;
-                
-                const coords = getClientCoords(e);
-                const deltaX = coords.clientX - dragStartX;
-                const deltaY = coords.clientY - dragStartY;
-                
-                let newX = timerStartX + deltaX;
-                let newY = timerStartY + deltaY;
-                
-                // Keep timer within viewport bounds
-                const maxX = window.innerWidth - logoutTimerEl.offsetWidth;
-                const maxY = window.innerHeight - logoutTimerEl.offsetHeight;
-                
-                newX = Math.max(0, Math.min(newX, maxX));
-                newY = Math.max(0, Math.min(newY, maxY));
-                
-                logoutTimerEl.style.left = newX + 'px';
-                logoutTimerEl.style.top = newY + 'px';
-                
-                e.preventDefault();
-            }
-            
-            // End dragging - handle both mouse and touch
-            function endDrag(e) {
-                if (isDragging) {
-                    isDragging = false;
-                    logoutTimerEl.classList.remove('dragging');
-                    
-                    // Snap to nearest edge after dragging
-                    snapToNearestEdge();
-                    
-                    // Save position to localStorage
-                    const rect = logoutTimerEl.getBoundingClientRect();
-                    localStorage.setItem('timerPosition', JSON.stringify({
-                        left: rect.left,
-                        top: rect.top
-                    }));
-                    
-                    // Set inactive timer to fade out after 2 seconds
-                    clearTimeout(window.timerActiveTimeout);
-                    window.timerActiveTimeout = setTimeout(function() {
-                        logoutTimerEl.classList.remove('active');
-                    }, 2000);
-                }
-            }
-            
-            // Snap timer to nearest edge - enhanced version
-            function snapToNearestEdge() {
-                const rect = logoutTimerEl.getBoundingClientRect();
-                const centerX = rect.left + rect.width / 2;
-                const centerY = rect.top + rect.height / 2;
-                
-                // Calculate distances to each edge
-                const distToLeft = centerX;
-                const distToRight = window.innerWidth - centerX;
-                const distToTop = centerY;
-                const distToBottom = window.innerHeight - centerY;
-                
-                // Find minimum horizontal and vertical distances
-                const minHorizontal = Math.min(distToLeft, distToRight);
-                const minVertical = Math.min(distToTop, distToBottom);
-                
-                // Remove all edge classes
-                logoutTimerEl.classList.remove('at-edge', 'edge-left', 'edge-right', 'edge-top', 'edge-bottom');
-                
-                let newLeft = rect.left;
-                let newTop = rect.top;
-                
-                // Always snap to an edge - prioritize the closest one
-                // Check if closer to left/right or top/bottom
-                if (minHorizontal < minVertical) {
-                    // Snap to left or right edge
-                    if (distToLeft < distToRight) {
-                        newLeft = 0;
-                        logoutTimerEl.classList.add('at-edge', 'edge-left');
-                    } else {
-                        newLeft = window.innerWidth - rect.width;
-                        logoutTimerEl.classList.add('at-edge', 'edge-right');
-                    }
-                    // Keep vertical position but ensure it's within bounds
-                    newTop = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
-                } else {
-                    // Snap to top or bottom edge
-                    if (distToTop < distToBottom) {
-                        newTop = 0;
-                        logoutTimerEl.classList.add('at-edge', 'edge-top');
-                    } else {
-                        newTop = window.innerHeight - rect.height;
-                        logoutTimerEl.classList.add('at-edge', 'edge-bottom');
-                    }
-                    // Keep horizontal position but ensure it's within bounds
-                    newLeft = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
-                }
-                
-                logoutTimerEl.style.left = newLeft + 'px';
-                logoutTimerEl.style.top = newTop + 'px';
-            }
-            
-            // Re-snap to edge on window resize to maintain edge position
-            let resizeTimeout;
-            window.addEventListener('resize', function() {
-                clearTimeout(resizeTimeout);
-                resizeTimeout = setTimeout(function() {
-                    // Only re-snap if timer is already at an edge
-                    if (logoutTimerEl.classList.contains('at-edge')) {
-                        snapToNearestEdge();
-                        
-                        // Save new position
-                        const rect = logoutTimerEl.getBoundingClientRect();
-                        localStorage.setItem('timerPosition', JSON.stringify({
-                            left: rect.left,
-                            top: rect.top
-                        }));
-                    }
-                }, 100);
-            });
-            
-            // Make timer active (opaque) on interaction
-            function makeTimerActive() {
-                logoutTimerEl.classList.add('active');
-                clearTimeout(window.timerActiveTimeout);
-                window.timerActiveTimeout = setTimeout(function() {
-                    logoutTimerEl.classList.remove('active');
-                }, 3000); // Stay visible for 3 seconds after interaction
-            }
-            
-            // Mouse events
-            timerDragHandle.addEventListener('mousedown', startDrag);
-            document.addEventListener('mousemove', moveDrag);
-            document.addEventListener('mouseup', endDrag);
-            
-            // Touch events for mobile
-            timerDragHandle.addEventListener('touchstart', startDrag, { passive: false });
-            document.addEventListener('touchmove', moveDrag, { passive: false });
-            document.addEventListener('touchend', endDrag);
-            document.addEventListener('touchcancel', endDrag);
-            
-            // Make timer visible when interacting with it
-            logoutTimerEl.addEventListener('mouseenter', makeTimerActive);
-            logoutTimerEl.addEventListener('click', makeTimerActive);
-            logoutTimerEl.addEventListener('touchstart', makeTimerActive);
-            
-            // Restore position from localStorage
-            const savedPosition = localStorage.getItem('timerPosition');
-            if (savedPosition) {
-                try {
-                    const pos = JSON.parse(savedPosition);
-                    logoutTimerEl.style.left = pos.left + 'px';
-                    logoutTimerEl.style.top = pos.top + 'px';
-                } catch (e) {
-                    // Invalid saved position, use defaults
-                }
-            } else {
-                // Initial snap to edge on first load
-                setTimeout(snapToNearestEdge, 100);
-            }
-            
-            // Toggle timer visibility (only when clicking toggle icon)
-            timerToggleIcon.addEventListener('click', function(e) {
-                e.stopPropagation();
-                logoutTimerEl.classList.toggle('collapsed');
-                
-                // Save state to localStorage
-                const isCollapsed = logoutTimerEl.classList.contains('collapsed');
-                localStorage.setItem('timerCollapsed', isCollapsed);
-            });
-            
-            // Auto-collapse on mobile devices and restore saved state
-            function initializeTimerState() {
-                const isMobile = window.innerWidth <= 768;
-                const savedCollapsedState = localStorage.getItem('timerCollapsed');
-                
-                if (isMobile) {
-                    // On mobile, default to collapsed unless user explicitly expanded it
-                    if (savedCollapsedState === null || savedCollapsedState === 'true') {
-                        logoutTimerEl.classList.add('collapsed');
-                    }
-                } else {
-                    // On desktop, restore saved state
-                    if (savedCollapsedState === 'true') {
-                        logoutTimerEl.classList.add('collapsed');
-                    }
-                }
-            }
-            
-            // Initialize on load
-            initializeTimerState();
-            
-            // Re-check on window resize/orientation change
-            let resizeTimerState;
-            window.addEventListener('resize', function() {
-                clearTimeout(resizeTimerState);
-                resizeTimerState = setTimeout(function() {
-                    const isMobile = window.innerWidth <= 768;
-                    if (isMobile && !logoutTimerEl.classList.contains('collapsed')) {
-                        const savedState = localStorage.getItem('timerCollapsed');
-                        if (savedState !== 'false') {
-                            logoutTimerEl.classList.add('collapsed');
-                        }
-                    }
-                }, 300);
-            });
-            
-            // Start the timer
-            timerInterval = setInterval(updateTimerDisplay, 1000);
-            updateTimerDisplay();
-            
-            // Reset timer on any user activity (but not on timer itself)
-            const activityEvents = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
-            activityEvents.forEach(event => {
-                document.addEventListener(event, function(e) {
-                    // Don't reset timer if clicking on the timer itself
-                    if (!logoutTimerEl.contains(e.target)) {
-                        resetTimer();
-                    }
-                }, true);
-            });
-        })();
-    </script>
-    {% endif %}
     
     {% block extra_js %}{% endblock %}
 </body>

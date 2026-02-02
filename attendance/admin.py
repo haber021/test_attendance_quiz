@@ -950,13 +950,14 @@ class QuestionAdmin(admin.ModelAdmin):
 
 @admin.register(GameSession)
 class GameSessionAdmin(admin.ModelAdmin):
-    list_display = ['student', 'subject', 'question_preview', 'is_correct', 'game_score', 'time_taken_seconds', 'answered_at']
+    list_display = ['student', 'subject', 'question_preview', 'is_correct', 'quiz_points', 'time_taken_seconds', 'answered_at']
     list_filter = ['is_correct', 'subject', 'answered_at', 'student__course', 'student__section']
     search_fields = ['student__name', 'student__rfid_id', 'subject__code', 'subject__name', 'question__question_text']
     autocomplete_fields = ['student', 'subject', 'question']
-    readonly_fields = ['student', 'question', 'subject', 'is_correct', 'answered_at', 'game_score', 'time_taken_seconds', 'question_details']
+    readonly_fields = ['student', 'question', 'subject', 'is_correct', 'answered_at', 'game_score', 'quiz_points', 'time_taken_seconds', 'question_details']
     date_hierarchy = 'answered_at'
     list_per_page = 100
+    actions = ['export_as_csv', 'export_as_pdf']
     
     fieldsets = (
         ('Session Information', {
@@ -965,8 +966,8 @@ class GameSessionAdmin(admin.ModelAdmin):
         ('Question Details', {
             'fields': ('question', 'question_details', 'is_correct')
         }),
-        ('Game Stats', {
-            'fields': ('game_score', 'time_taken_seconds')
+        ('Scoring', {
+            'fields': ('quiz_points', 'game_score', 'time_taken_seconds')
         }),
     )
     
@@ -995,6 +996,117 @@ class GameSessionAdmin(admin.ModelAdmin):
             obj.question.correct_answer
         )
     question_details.short_description = 'Question Details'
+    
+    def quiz_points(self, obj):
+        """Display quiz points: 1 point for correct, 0 for wrong"""
+        return 1 if obj.is_correct else 0
+    quiz_points.short_description = 'Quiz Points (1 = Correct)'
+    
+    def export_as_csv(self, request, queryset):
+        """Export selected game sessions as CSV with 1 question = 1 point scoring"""
+        import csv
+        from django.http import HttpResponse
+        from django.utils import timezone
+        
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = f'attachment; filename="game_sessions_{timezone.now().strftime("%Y%m%d_%H%M%S")}.csv"'
+        
+        writer = csv.writer(response)
+        writer.writerow(['Student Name', 'RFID ID', 'Subject', 'Question', 'Correct Answer', 
+                        'Student Answer', 'Quiz Points (1=Correct)', 'Game Score', 'Time Taken (s)', 'Answered At'])
+        
+        for session in queryset.select_related('student', 'subject', 'question').order_by('student__name', 'answered_at'):
+            quiz_points = 1 if session.is_correct else 0
+            writer.writerow([
+                session.student.name,
+                session.student.rfid_id or 'N/A',
+                f"{session.subject.code} - {session.subject.name}",
+                session.question.question_text[:100],
+                session.question.correct_answer,
+                'Correct' if session.is_correct else 'Wrong',
+                quiz_points,
+                session.game_score,
+                round(session.time_taken_seconds, 2),
+                session.answered_at.strftime('%Y-%m-%d %H:%M:%S')
+            ])
+        
+        self.message_user(request, f"Exported {queryset.count()} game session(s) to CSV.")
+        return response
+    export_as_csv.short_description = "Export selected as CSV (1 question = 1 point)"
+    
+    def export_as_pdf(self, request, queryset):
+        """Export selected game sessions as PDF with 1 question = 1 point scoring"""
+        from django.http import HttpResponse
+        from django.utils import timezone
+        from reportlab.lib.pagesizes import letter, landscape
+        from reportlab.lib import colors
+        from reportlab.lib.units import inch
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.enums import TA_CENTER
+        from django.db.models import Count, Sum, Case, When, IntegerField
+        
+        response = HttpResponse(content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="game_sessions_{timezone.now().strftime("%Y%m%d_%H%M%S")}.pdf"'
+        
+        doc = SimpleDocTemplate(response, pagesize=landscape(letter), topMargin=0.5*inch, bottomMargin=0.5*inch)
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Title
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=18,
+            textColor=colors.HexColor('#1a237e'),
+            spaceAfter=12,
+            alignment=TA_CENTER,
+        )
+        
+        elements.append(Paragraph("Game Session Quiz Scores Report (1 Question = 1 Point)", title_style))
+        elements.append(Paragraph(f"Generated: {timezone.now().strftime('%B %d, %Y %I:%M %p')}", styles['Normal']))
+        elements.append(Spacer(1, 0.3*inch))
+        
+        # Get student summary stats
+        student_stats = queryset.values(
+            'student__name', 'student__rfid_id', 'subject__code'
+        ).annotate(
+            total_questions=Count('id'),
+            correct_count=Count(Case(When(is_correct=True, then=1), output_field=IntegerField())),
+            quiz_points=Count(Case(When(is_correct=True, then=1), output_field=IntegerField())),
+        ).order_by('student__name')
+        
+        # Summary table
+        data = [['Student Name', 'RFID ID', 'Subject', 'Total Questions', 'Correct', 'Quiz Points']]
+        for stat in student_stats:
+            data.append([
+                stat['student__name'],
+                stat['student__rfid_id'] or 'N/A',
+                stat['subject__code'],
+                str(stat['total_questions']),
+                str(stat['correct_count']),
+                str(stat['quiz_points']),  # 1 point per correct answer
+            ])
+        
+        table = Table(data, colWidths=[2.5*inch, 1.2*inch, 1.2*inch, 1.2*inch, 1*inch, 1*inch])
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1a237e')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f5f5')]),
+        ]))
+        elements.append(table)
+        
+        doc.build(elements)
+        
+        self.message_user(request, f"Exported {len(student_stats)} student record(s) to PDF.")
+        return response
+    export_as_pdf.short_description = "Export selected as PDF (1 question = 1 point)"
     
     def get_queryset(self, request):
         """Filter game sessions so advisers only see sessions for their students"""
@@ -1129,21 +1241,27 @@ class ExamScheduleAdmin(admin.ModelAdmin):
 
 @admin.register(QuizAttempt)
 class QuizAttemptAdmin(admin.ModelAdmin):
-    list_display = ['student', 'subject', 'folder', 'attempt_count', 'highest_score', 'correct_answers', 'total_questions_answered', 'accuracy', 'last_attempt_at']
+    list_display = ['student', 'subject', 'folder', 'attempt_count', 'exam_score', 'correct_answers', 'total_questions_answered', 'accuracy', 'last_attempt_at']
     list_filter = ['subject', 'folder', 'last_attempt_at', 'student__course', 'student__section']
     search_fields = ['student__name', 'student__rfid_id', 'subject__code', 'subject__name', 'folder__name']
-    readonly_fields = ['student', 'folder', 'subject', 'attempt_count', 'highest_score', 'last_attempt_at', 'total_questions_answered', 'correct_answers']
+    readonly_fields = ['student', 'folder', 'subject', 'attempt_count', 'highest_score', 'exam_score', 'last_attempt_at', 'total_questions_answered', 'correct_answers']
     date_hierarchy = 'last_attempt_at'
     list_per_page = 50
+    actions = ['export_as_csv', 'export_as_pdf']
     
     fieldsets = (
         ('Student & Quiz Information', {
             'fields': ('student', 'subject', 'folder')
         }),
         ('Attempt Statistics', {
-            'fields': ('attempt_count', 'highest_score', 'total_questions_answered', 'correct_answers', 'last_attempt_at')
+            'fields': ('attempt_count', 'exam_score', 'highest_score', 'total_questions_answered', 'correct_answers', 'last_attempt_at')
         }),
     )
+    
+    def exam_score(self, obj):
+        """Display exam/quiz score as correct_answers (1 point per correct answer)"""
+        return f"{obj.correct_answers}/{obj.total_questions_answered}"
+    exam_score.short_description = 'Exam Score (1 pt/question)'
     
     def accuracy(self, obj):
         """Calculate accuracy percentage"""
@@ -1151,6 +1269,108 @@ class QuizAttemptAdmin(admin.ModelAdmin):
             return f"{round((obj.correct_answers / obj.total_questions_answered) * 100, 1)}%"
         return "N/A"
     accuracy.short_description = 'Accuracy'
+    
+    def export_as_csv(self, request, queryset):
+        """Export quiz attempts as CSV with proper exam scoring"""
+        import csv
+        from django.http import HttpResponse
+        from django.utils import timezone
+        
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = f'attachment; filename="quiz_attempts_{timezone.now().strftime("%Y%m%d_%H%M%S")}.csv"'
+        
+        writer = csv.writer(response)
+        writer.writerow(['Student Name', 'RFID ID', 'Course', 'Section', 'Subject', 'Folder', 
+                        'Exam Score', 'Correct Answers', 'Total Questions', 'Accuracy %', 
+                        'Attempt Count', 'Last Attempt'])
+        
+        for attempt in queryset.select_related('student', 'student__course', 'student__section', 'subject', 'folder').order_by('student__name'):
+            accuracy = round((attempt.correct_answers / attempt.total_questions_answered) * 100, 1) if attempt.total_questions_answered > 0 else 0
+            writer.writerow([
+                attempt.student.name,
+                attempt.student.rfid_id or 'N/A',
+                attempt.student.course.code if attempt.student.course else 'N/A',
+                attempt.student.section.name if attempt.student.section else 'N/A',
+                f"{attempt.subject.code} - {attempt.subject.name}",
+                attempt.folder.name if attempt.folder else 'All Questions',
+                f"{attempt.correct_answers}/{attempt.total_questions_answered}",
+                attempt.correct_answers,
+                attempt.total_questions_answered,
+                f"{accuracy}%",
+                attempt.attempt_count,
+                attempt.last_attempt_at.strftime('%Y-%m-%d %H:%M:%S')
+            ])
+        
+        self.message_user(request, f"Exported {queryset.count()} quiz attempt(s) to CSV.")
+        return response
+    export_as_csv.short_description = "Export selected as CSV (Exam Scores)"
+    
+    def export_as_pdf(self, request, queryset):
+        """Export quiz attempts as PDF with proper exam scoring"""
+        from django.http import HttpResponse
+        from django.utils import timezone
+        from reportlab.lib.pagesizes import letter, landscape
+        from reportlab.lib import colors
+        from reportlab.lib.units import inch
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.enums import TA_CENTER
+        
+        response = HttpResponse(content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="quiz_attempts_{timezone.now().strftime("%Y%m%d_%H%M%S")}.pdf"'
+        
+        doc = SimpleDocTemplate(response, pagesize=landscape(letter), topMargin=0.5*inch, bottomMargin=0.5*inch)
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Title
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=18,
+            textColor=colors.HexColor('#1a237e'),
+            spaceAfter=12,
+            alignment=TA_CENTER,
+        )
+        
+        elements.append(Paragraph("Quiz/Exam Scores Report (1 Question = 1 Point)", title_style))
+        elements.append(Paragraph(f"Generated: {timezone.now().strftime('%B %d, %Y %I:%M %p')}", styles['Normal']))
+        elements.append(Spacer(1, 0.3*inch))
+        
+        # Data table
+        data = [['Student Name', 'RFID ID', 'Subject', 'Folder', 'Exam Score', 'Accuracy', 'Attempts']]
+        
+        for attempt in queryset.select_related('student', 'subject', 'folder').order_by('student__name'):
+            accuracy = round((attempt.correct_answers / attempt.total_questions_answered) * 100, 1) if attempt.total_questions_answered > 0 else 0
+            data.append([
+                attempt.student.name,
+                attempt.student.rfid_id or 'N/A',
+                attempt.subject.code,
+                attempt.folder.name if attempt.folder else 'All',
+                f"{attempt.correct_answers}/{attempt.total_questions_answered}",
+                f"{accuracy}%",
+                str(attempt.attempt_count),
+            ])
+        
+        table = Table(data, colWidths=[2.2*inch, 1.2*inch, 1.2*inch, 1.5*inch, 1.2*inch, 1*inch, 0.8*inch])
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1a237e')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f5f5')]),
+        ]))
+        elements.append(table)
+        
+        doc.build(elements)
+        
+        self.message_user(request, f"Exported {queryset.count()} quiz attempt(s) to PDF.")
+        return response
+    export_as_pdf.short_description = "Export selected as PDF (Exam Scores)"
     
     def get_queryset(self, request):
         """Filter quiz attempts so advisers only see attempts for their students"""
