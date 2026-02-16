@@ -8,6 +8,7 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.db import connection, reset_queries
 from django.conf import settings
+from django.http import HttpResponse
 import time
 import logging
 
@@ -18,6 +19,64 @@ try:
 except Exception:
     SystemSettings = None
     Attendance = None
+
+
+class ConnectionErrorHandlingMiddleware(MiddlewareMixin):
+    """
+    Middleware to handle connection errors (broken pipes, resets) gracefully.
+    
+    This catches connection errors that might occur during request/response
+    processing and prevents them from crashing the server or polluting logs.
+    
+    Common scenarios:
+    - User closes browser before response completes
+    - Network timeout
+    - Mobile device switches networks
+    - Tab/window closed during page load
+    """
+    
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.error_stats = {
+            'broken_pipe': 0,
+            'connection_reset': 0,
+            'connection_aborted': 0,
+        }
+        super().__init__(get_response)
+    
+    def process_exception(self, request, exception):
+        """Handle connection-related exceptions"""
+        
+        # Check if it's a connection error
+        if isinstance(exception, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            error_type = type(exception).__name__
+            
+            # Update statistics
+            if isinstance(exception, BrokenPipeError):
+                self.error_stats['broken_pipe'] += 1
+            elif isinstance(exception, ConnectionResetError):
+                self.error_stats['connection_reset'] += 1
+            elif isinstance(exception, ConnectionAbortedError):
+                self.error_stats['connection_aborted'] += 1
+            
+            # Log at DEBUG level (not an error, expected behavior)
+            client_ip = request.META.get('REMOTE_ADDR', 'unknown')
+            user_agent = request.META.get('HTTP_USER_AGENT', 'unknown')[:100]
+            
+            logger.debug(
+                f"{error_type} from {client_ip} | "
+                f"Path: {request.path} | "
+                f"Method: {request.method} | "
+                f"User-Agent: {user_agent} | "
+                f"Total stats: {self.error_stats}"
+            )
+            
+            # Return empty response (client already disconnected anyway)
+            # Status code doesn't matter since client won't receive it
+            return HttpResponse('', status=200)
+        
+        # Let other exceptions propagate normally
+        return None
 
 
 class SessionMiddleware(DjangoSessionMiddleware):
@@ -36,7 +95,17 @@ class SessionMiddleware(DjangoSessionMiddleware):
             # If user was authenticated, clear them and redirect to login
             if hasattr(request, 'user') and request.user.is_authenticated:
                 from django.contrib.auth import logout
+
+                # Store user type BEFORE logout (after logout, user becomes AnonymousUser)
+                is_student = hasattr(request.user, 'student_profile')
+
                 logout(request)
+
+                # Return redirect to appropriate login page based on stored user type
+                if is_student:
+                    return redirect('student_login')
+                else:
+                    return redirect('login')
             # Return a redirect to login instead of raising the exception
             return redirect('login')
 
@@ -340,6 +409,73 @@ class ResponseCompressionMiddleware(MiddlewareMixin):
                     response['Vary'] = 'Accept-Encoding'
         
         return response
+
+
+class SingleSignOnMiddleware(MiddlewareMixin):
+    """
+    Middleware to enforce single sign-on (SSO) for all users.
+    Checks if the current session is marked as active in UserActiveSession.
+    If not, logs out the user automatically.
+    """
+    
+    def process_request(self, request):
+        """Check if user's session is still valid"""
+        # Skip if user is not authenticated
+        if not hasattr(request, 'user') or not request.user.is_authenticated:
+            return None
+        
+        # Skip for certain paths to avoid infinite redirects
+        excluded_paths = ['/login/', '/logout/', '/student-login/', '/static/', '/media/']
+        if any(request.path.startswith(path) for path in excluded_paths):
+            return None
+        
+        # Get the session key
+        session_key = request.session.session_key
+        if not session_key:
+            return None
+        
+        try:
+            # Import here to avoid circular import
+            from attendance.models import UserActiveSession
+            
+            # Check if this session is active
+            session_exists = UserActiveSession.objects.filter(
+                session_key=session_key,
+                user=request.user,
+                is_active=True
+            ).exists()
+            
+            if not session_exists:
+                # Session has been invalidated (user logged in elsewhere)
+                from django.contrib.auth import logout
+                from django.contrib import messages
+
+                logger.warning(f"Session {session_key[:8]}... for user {request.user.username} is no longer active. Logging out.")
+
+                # Store user type BEFORE logout (after logout, user becomes AnonymousUser)
+                is_student = hasattr(request.user, 'student_profile')
+
+                # Clear the session and log out
+                logout(request)
+
+                # Add message for the user
+                messages.warning(
+                    request,
+                    "Your account has been logged in from another location. You have been logged out from this session."
+                )
+
+                # Redirect to appropriate login page based on stored user type
+                if is_student:
+                    return redirect('student_login')
+                else:
+                    return redirect('login')
+        
+        except Exception as e:
+            # Log error but don't interrupt the request
+            logger.error(f"Error in SingleSignOnMiddleware: {str(e)}")
+        
+        return None
+
 
 
 

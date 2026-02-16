@@ -26,7 +26,7 @@
             user-select: none;
         }
     }
-    /* Warning overlay for tab switching */
+    /* Warning overlay for tab switching - hardware accelerated */
     #quiz-warning-overlay {
         display: none;
         position: fixed;
@@ -40,9 +40,16 @@
         align-items: center;
         flex-direction: column;
         color: white;
+        will-change: opacity;
+        transform: translateZ(0);
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transition: opacity 0.2s ease-out;
+        opacity: 0;
     }
     #quiz-warning-overlay.active {
         display: flex;
+        opacity: 1;
     }
     #quiz-warning-overlay h1 {
         font-size: 3rem;
@@ -54,23 +61,23 @@
         max-width: 600px;
     }
     
-    /* Flash warning animation for violation counter */
+    /* Flash warning animation for violation counter - optimized */
     @keyframes flashWarning {
         0%, 100% {
             background-color: transparent;
-            transform: scale(1);
+            transform: scale(1) translateZ(0);
         }
         25% {
             background-color: rgba(239, 68, 68, 0.3);
-            transform: scale(1.1);
+            transform: scale(1.1) translateZ(0);
         }
         50% {
             background-color: rgba(239, 68, 68, 0.6);
-            transform: scale(1.15);
+            transform: scale(1.15) translateZ(0);
         }
         75% {
             background-color: rgba(239, 68, 68, 0.3);
-            transform: scale(1.1);
+            transform: scale(1.1) translateZ(0);
         }
     }
     
@@ -79,6 +86,9 @@
         padding: 8px 16px;
         border-radius: 8px;
         display: inline-block;
+        will-change: transform, background-color;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
     }
     
     /* Responsive mobile optimizations */
@@ -94,17 +104,276 @@
             font-size: 1.5rem !important;
         }
     }
+    
+    /* Fullscreen mode enhancements - optimized for performance */
+    body:-webkit-full-screen {
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+        transform: translateZ(0);
+    }
+    body:-moz-full-screen {
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+        transform: translateZ(0);
+    }
+    body:fullscreen {
+        width: 100%;
+        height: 100%;
+        will-change: transform;
+        transform: translateZ(0);
+    }
+    
+    /* Hide scrollbars in fullscreen - prevent layout shift */
+    body.quiz-active:fullscreen {
+        overflow: hidden;
+        scrollbar-width: none; /* Firefox */
+    }
+    body.quiz-active:-webkit-full-screen {
+        overflow: hidden;
+    }
+    body.quiz-active:-moz-full-screen {
+        overflow: hidden;
+        scrollbar-width: none;
+    }
+    
+    /* Security indicator */
+    .security-indicator {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        background: rgba(34, 197, 94, 0.9);
+        color: white;
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        z-index: 1000;
+        display: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+    
+    body.quiz-active .security-indicator {
+        display: block;
+    }
+    
+    /* Security activation notification - hardware accelerated */
+    .security-notification {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(59, 130, 246, 0.95);
+        color: white;
+        padding: 20px 30px;
+        border-radius: 12px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        z-index: 10001;
+        display: none;
+        text-align: center;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        animation: fadeInOut 3s ease-in-out;
+        will-change: opacity, transform;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+    }
+    
+    @keyframes fadeInOut {
+        0% {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0.8) translateZ(0);
+        }
+        15% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1) translateZ(0);
+        }
+        85% {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1) translateZ(0);
+        }
+        100% {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0.8) translateZ(0);
+        }
+    }
+    
+    /* Hide back buttons when quiz is active */
+    body.quiz-active .step-back-btn,
+    body.quiz-active #dino-review-back {
+        display: none !important;
+    }
+
+    /* Mobile orientation helper */
+    .orientation-helper {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.9);
+        color: #fff;
+        display: none;
+        z-index: 10002;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 1.5rem;
+    }
+
+    .orientation-helper.show {
+        display: flex;
+    }
+
+    .orientation-helper-card {
+        max-width: 360px;
+        width: 100%;
+        background: rgba(30, 41, 59, 0.95);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 14px;
+        padding: 1rem 1.25rem;
+    }
+
+    .orientation-helper-icon {
+        font-size: 2rem;
+        display: block;
+        margin-bottom: 0.5rem;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
+<!-- Security indicator -->
+<div class="security-indicator">
+    🔒 Secure Mode: Fullscreen Active
+</div>
+
+<!-- Security activation notification -->
+<div id="security-notification" class="security-notification">
+    🔒 Security Mode Activated<br>
+    <small>Fullscreen enabled • Navigation blocked</small>
+</div>
+
+<div id="orientation-helper" class="orientation-helper" aria-live="polite" aria-hidden="true">
+    <div class="orientation-helper-card">
+        <span class="orientation-helper-icon">📱↔️</span>
+        <div style="font-weight: 600; margin-bottom: 0.25rem;">Landscape view recommended</div>
+        <small style="opacity: 0.9;">Rotate your phone for better question display.</small>
+    </div>
+</div>
+
+<!-- Pre-Quiz Instruction Modal -->
+<div class="modal fade" id="quizInstructionModal" tabindex="-1" aria-labelledby="quizInstructionModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content" style="border-radius: 20px; border: 3px solid #8b5cf6;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); color: white; border-radius: 17px 17px 0 0;">
+                <h4 class="modal-title w-100 text-center" id="quizInstructionModalLabel" style="font-weight: 700;">
+                    <i class="bi bi-info-circle-fill me-2"></i>Quiz Instructions
+                </h4>
+            </div>
+            <div class="modal-body" style="padding: 2rem;">
+                <div class="instruction-content">
+                    <div class="alert alert-primary" style="background: #eff6ff; border-color: #3b82f6; color: #1e40af;">
+                        <h5 class="alert-heading"><i class="bi bi-lightbulb-fill me-2"></i>Before You Begin</h5>
+                        <p class="mb-0">Please read the following instructions carefully before starting the quiz.</p>
+                    </div>
+                    
+                    <div class="instruction-list mt-4">
+                        <div class="instruction-item mb-3">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-clock-fill text-warning" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Quiz Duration</h6>
+                                    <p class="mb-0 text-muted" id="quiz-duration-text">You will have <strong id="quiz-time-display">--</strong> to complete this quiz.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="instruction-item mb-3">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-list-check text-success" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Total Questions</h6>
+                                    <p class="mb-0 text-muted">This quiz contains <strong id="quiz-question-count">--</strong> questions.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="instruction-item mb-3">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-pencil-fill text-info" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Answer Selection</h6>
+                                    <p class="mb-0 text-muted">Select your answer by clicking on the option. You can change your answer before submitting.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="instruction-item mb-3">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-eye-slash-fill text-danger" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Anti-Cheating Measures</h6>
+                                    <p class="mb-0 text-muted">Do not switch tabs, minimize the window, or take screenshots. All violations will be logged.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="instruction-item mb-3">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-fullscreen text-primary" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Full Screen Mode</h6>
+                                    <p class="mb-0 text-muted">The quiz will enter full-screen mode automatically. Do not exit full-screen during the quiz.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="instruction-item">
+                            <div class="d-flex align-items-start">
+                                <div class="instruction-icon" style="min-width: 40px;">
+                                    <i class="bi bi-send-fill text-success" style="font-size: 1.5rem;"></i>
+                                </div>
+                                <div class="instruction-text ms-3">
+                                    <h6 style="font-weight: 600; color: #1e293b;">Submission</h6>
+                                    <p class="mb-0 text-muted">Click "Submit All Answers" when you're done. Make sure to review your answers before submitting.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-warning mt-4" style="background: #fef3c7; border-color: #f59e0b; color: #92400e;">
+                        <h6 class="alert-heading"><i class="bi bi-exclamation-triangle-fill me-2"></i>Important Note</h6>
+                        <p class="mb-0">Once you start the quiz, you cannot pause or go back. Make sure you're ready before clicking "Start Quiz".</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 2px solid #e5e7eb; padding: 1.5rem;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="bi bi-x-circle me-2"></i>Cancel
+                </button>
+                <button type="button" class="btn btn-success btn-lg" id="confirmStartQuiz" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; font-weight: 600;">
+                    <i class="bi bi-play-circle-fill me-2"></i>Start Quiz Now
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Warning overlay for tab switching and screenshots -->
 <div id="quiz-warning-overlay">
     <h1>⚠️ WARNING!</h1>
     <p id="warning-message">You switched tabs during the exam. This action has been logged.</p>
     <div style="margin-top: 1.5rem;">
         <p id="violation-count" style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0;">Tab Switches: 0</p>
-        <p id="screenshot-violation-count" style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0; color: #ff6b6b;">📸 Screenshots: 0</p>
     </div>
 </div>
 
@@ -143,11 +412,6 @@
                                 <div class="step-circle">4</div>
                                 <div class="step-label">Folder</div>
                             </div>
-                            <div class="step-connector"></div>
-                            <div class="step-item" data-step="5">
-                                <div class="step-circle">5</div>
-                                <div class="step-label">Question Type</div>
-                            </div>
                         </div>
                     </div>
 
@@ -168,7 +432,7 @@
                                             <div style="font-weight: 700; font-size: 1.5rem;" id="academic-year-display">{{ academic_year }}</div>
                                         </div>
                                         <div class="mt-3 text-center">
-                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="1" onclick="console.log('Button clicked via onclick!'); window.handleStepNext(1);">
+                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="1">
                                                 Continue <i class="bi bi-arrow-right"></i>
                                             </button>
                                         </div>
@@ -232,11 +496,12 @@
                                                             title="{{ s.semester }}">
                                                         {{ s.name }} ({{ s.code }})
                                                         <small class="ms-1 opacity-75">{{ s.semester }}</small>
+                                                        <span class="quiz-count-badge" title="{{ s.quiz_count }} quiz{% if s.quiz_count != 1 %}zes{% endif %} available">{{ s.quiz_count }}</span>
                                                     </button>
                                                 {% endfor %}
                                             {% else %}
                                                 <p class="text-muted small mb-0">
-                                                    No subjects available. Please contact your administrator.
+                                                    No quizzes available. Please check back later.
                                                 </p>
                                             {% endif %}
                                         </div>
@@ -259,9 +524,6 @@
                                     </h5>
                                     <div class="step-content">
                                         <div class="dino-pill-group" id="dino-folder-group">
-                                            <button type="button" class="dino-pill folder-pill active" data-folder-id="">
-                                                All Folders
-                                            </button>
                                             <div id="dino-folder-list" style="display: contents;">
                                                 <!-- Folders will be populated by JavaScript based on selected subject -->
                                             </div>
@@ -271,34 +533,6 @@
                                         </small>
                                         <div class="mt-3 d-flex justify-content-between">
                                             <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="4">
-                                                <i class="bi bi-arrow-left"></i> Back
-                                            </button>
-                                            <button type="button" class="btn btn-primary btn-lg step-next-btn" data-current-step="4">
-                                                Continue <i class="bi bi-arrow-right"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Step 5: Question Type -->
-                                <div class="dino-section step-section" id="step-5" data-step="5" style="display: none;">
-                                    <h5 class="dino-section-title">
-                                        <i class="bi bi-list-check"></i> Step 5: Select Question Type
-                                        <span class="badge bg-info ms-2">Optional</span>
-                                    </h5>
-                                    <div class="step-content">
-                                        <div class="dino-pill-group" id="dino-question-type-group">
-                                            <button type="button" class="dino-pill question-type-pill active" data-question-type="">
-                                                All Types
-                                            </button>
-                                            {% for qt_value, qt_label in question_types %}
-                                                <button type="button" class="dino-pill question-type-pill" data-question-type="{{ qt_value }}">
-                                                    {{ qt_label }}
-                                                </button>
-                                            {% endfor %}
-                                        </div>
-                                        <div class="mt-3 d-flex justify-content-between">
-                                            <button type="button" class="btn btn-outline-secondary step-back-btn" data-current-step="5">
                                                 <i class="bi bi-arrow-left"></i> Back
                                             </button>
                                             <button type="button" class="btn btn-success btn-lg" id="dino-start-btn">
@@ -321,49 +555,50 @@
                 </div>
             </section>
 
-            <!-- Game Screen -->
+            <!-- Game Screen - All Questions Display -->
             <section id="dino-game-screen" class="dino-screen">
                 <div class="dino-card dino-game-card">
                     <header class="dino-card-header dino-game-header">
-                        <div class="dino-stat dino-stat-score" style="display: none;">
-                            <i class="bi bi-trophy-fill"></i>
-                            <span class="stat-label">Score</span>
-                            <span class="stat-value" id="dino-score">0</span>
-                        </div>
-                        <div class="dino-stat dino-stat-time">
-                            <i class="bi bi-clock-fill"></i>
-                            <span class="stat-label">Time</span>
-                            <span class="stat-value" id="dino-time">00:00</span>
-                        </div>
-                        <div class="dino-stat dino-stat-progress">
-                            <i class="bi bi-list-ol"></i>
-                            <span class="stat-label">Progress</span>
-                            <span class="stat-value" id="dino-question-count">0/10</span>
+                        <div class="dino-title-section text-center w-100">
+                            <h2 class="dino-title"><i class="bi bi-clipboard-check"></i> Answer All Questions</h2>
+                            <p class="dino-subtitle">Select your answers and submit when ready</p>
                         </div>
                     </header>
 
-                    <div class="dino-card-body dino-game-body" style="display: flex; justify-content: center; align-items: center; min-height: 400px;">
-                        <!-- Quiz panel -->
-                        <div class="dino-quiz-panel" id="dino-quiz-panel" style="max-width: 800px; width: 100%; position: relative;">
-                            <div class="dino-quiz-header">
-                                <span class="badge bg-primary-soft dino-subject-badge" id="dino-quiz-subject-label">
-                                    <i class="bi bi-mortarboard-fill"></i> Math Quiz
-                                </span>
-                                <span class="dino-quiz-timer" id="dino-quiz-timer-label">
-                                    <i class="bi bi-hourglass-split"></i> <span class="timer-value">15s</span>
-                                </span>
+                    <div class="dino-card-body" style="padding: 2rem;">
+                        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2" id="quiz-stats-header">
+                            <div class="dino-stat dino-stat-time">
+                                <i class="bi bi-clock-fill"></i>
+                                <span class="stat-label">Time</span>
+                                <span class="stat-value" id="dino-time">00:00</span>
                             </div>
-                            <div class="dino-quiz-question" id="dino-quiz-question">
-                                Find lim x→∞ (1 + 1/x)^x = ?
-                            </div>
-                            <div class="dino-quiz-options" id="dino-quiz-options">
-                                <!-- Options injected by JS -->
-                            </div>
-                            <div class="dino-quiz-progress">
-                                <div class="dino-quiz-progress-bar" id="dino-quiz-progress-bar"></div>
+                            <div class="dino-stat dino-stat-progress">
+                                <i class="bi bi-list-ol"></i>
+                                <span class="stat-label">Progress</span>
+                                <span class="stat-value" id="dino-question-count">0/10</span>
                             </div>
                         </div>
+
+                        <div class="alert alert-info mb-4" id="quiz-instructions">
+                            <i class="bi bi-info-circle"></i> <strong>Instructions:</strong> Answer all questions below. Click on any option to select your answer. You can change your answers before submitting.
+                        </div>
+
+                        <!-- All Questions Container -->
+                        <div id="all-questions-container" class="all-questions-container">
+                            <!-- Questions will be populated by JavaScript -->
+                        </div>
                     </div>
+
+                    <footer class="dino-card-footer justify-content-between flex-wrap gap-2" id="quiz-footer">
+                        <div class="text-muted small">
+                            <i class="bi bi-hourglass"></i> Time: <span id="dino-time-footer">00:00</span>
+                        </div>
+                        <div>
+                            <button class="btn btn-success btn-lg w-100-mobile" id="submit-all-answers-btn">
+                                <i class="bi bi-check-circle"></i> Submit All Answers
+                            </button>
+                        </div>
+                    </footer>
                 </div>
             </section>
 
@@ -372,13 +607,13 @@
                 <div class="dino-card dino-review-card">
                     <header class="dino-card-header">
                         <div class="dino-title-section text-center w-100">
-                            <h2 class="dino-title"><i class="bi bi-clipboard-check"></i> Review Your Answers</h2>
-                            <p class="dino-subtitle">You can change your answers before submitting</p>
+                            <h2 class="dino-title" id="review-screen-title"><i class="bi bi-clipboard-check"></i> <span id="review-title-text">Review Your Answers</span></h2>
+                            <p class="dino-subtitle" id="review-subtitle-text">You can change your answers before submitting</p>
                         </div>
                     </header>
 
                     <div class="dino-card-body">
-                        <div class="alert alert-info mb-4">
+                        <div class="alert alert-info mb-4" id="review-instructions">
                             <i class="bi bi-info-circle"></i> <strong>Review Mode:</strong> Click on any question to change your answer. Your final score will be calculated after you submit.
                         </div>
                         <div id="dino-review-list" class="dino-review-list">
@@ -413,14 +648,11 @@
                         </div>
                     </header>
 
-                    <div class="dino-card-body">
+                    <div class="dino-card-body" style="max-height: 60vh; overflow-y: auto; padding: 2rem;">
                         <div class="row g-4">
                             <div class="col-lg-12">
-                                <div class="dino-performance text-center">
-                                    <h5 class="performance-title">
-                                        <i class="bi bi-bar-chart-fill"></i> Your Performance
-                                    </h5>
-                                    <ul class="dino-performance-list" id="dino-performance-list">
+                                <div class="dino-performance">
+                                    <ul class="dino-performance-list" id="dino-performance-list" style="list-style: none; padding: 0; margin: 0;">
                                         <!-- Filled by JS -->
                                     </ul>
                                 </div>
@@ -447,13 +679,15 @@
 
 {{ subject_categories|json_script:"subject-categories-data" }}
 {{ folders|json_script:"folders-data" }}
-<link rel="stylesheet" href="{% static 'attendance/js/dino_game.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'attendance/js/dino_game.css' %}?v=7">
 <script>
     // Set config BEFORE loading the game script
     const subjectCategoriesData = JSON.parse(document.getElementById('subject-categories-data').textContent);
     const foldersData = JSON.parse(document.getElementById('folders-data').textContent);
     window.DINO_GAME_CONFIG = {
+        studentId: "{{ student.id }}",
         studentName: "{{ student.name|escapejs }}",
+        studentNumber: "{{ student.student_number|escapejs }}",
         subjectCategories: subjectCategoriesData,
         folders: foldersData,
         questionsApiUrl: "{% url 'dino_game_questions_api' %}",
@@ -461,11 +695,12 @@
         batchSaveAnswerUrl: "/api/dino-game/batch-save-answers/",
         subjectsApiUrl: "{% url 'dino_game_subjects_api' %}",
         academicYear: "{{ academic_year|escapejs }}",
+        showAllQuestions: false,  // Disabled - users must complete setup first
     };
     console.log('DINO_GAME_CONFIG set:', window.DINO_GAME_CONFIG);
     console.log('Folders data:', foldersData);
 </script>
-<script src="{% static 'attendance/js/dino_game.js' %}?v=6"></script>
+<script src="{% static 'attendance/js/dino_game.js' %}?v=11"></script>
 
 <!-- Anti-cheating script -->
 <script>
@@ -476,16 +711,214 @@
     let pageLoadTime = Date.now();  // Track when page loaded
     let isRefreshing = false;  // Track if page is being refreshed
     let violationSessionKey = `viol_session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    let isFullscreen = false;  // Track fullscreen state
+    let historyBlocked = false;  // Track if history navigation is blocked
+    let fullscreenTimeout = null;  // Debounce fullscreen changes
+    let fullscreenRetryCount = 0;  // Track retry attempts
+    const MAX_FULLSCREEN_RETRIES = 3;  // Maximum retry attempts
+    let isEnteringFullscreen = false;  // Prevent race conditions
+    let orientationRetryTimeout = null;
     
     // Detect page refresh/unload - don't count violations during this
-    window.addEventListener('beforeunload', function() {
+    window.addEventListener('beforeunload', function(e) {
         isRefreshing = true;
+        
+        // Warn user if they try to leave during quiz
+        if (quizActive && quizStarted) {
+            const message = 'Are you sure you want to leave? Your quiz progress may be lost.';
+            e.preventDefault();
+            e.returnValue = message;
+            return message;
+        }
     });
     
-    // Function to return to quiz from warning
+    // Enhanced function to enter fullscreen mode with retry logic
+    function enterFullscreen(retryAttempt = 0) {
+        // Prevent race conditions
+        if (isEnteringFullscreen) {
+            return Promise.resolve();
+        }
+        
+        isEnteringFullscreen = true;
+        const elem = document.documentElement;
+        
+        // Use requestAnimationFrame for smooth transition
+        return new Promise((resolve, reject) => {
+            requestAnimationFrame(() => {
+                let fullscreenPromise;
+                
+                if (elem.requestFullscreen) {
+                    fullscreenPromise = elem.requestFullscreen();
+                } else if (elem.webkitRequestFullscreen) { /* Safari */
+                    fullscreenPromise = elem.webkitRequestFullscreen();
+                } else if (elem.msRequestFullscreen) { /* IE11 */
+                    fullscreenPromise = elem.msRequestFullscreen();
+                } else if (elem.mozRequestFullScreen) { /* Firefox */
+                    fullscreenPromise = elem.mozRequestFullScreen();
+                } else {
+                    isEnteringFullscreen = false;
+                    reject(new Error('Fullscreen not supported'));
+                    return;
+                }
+                
+                // Handle promise-based fullscreen APIs
+                if (fullscreenPromise && fullscreenPromise.catch) {
+                    fullscreenPromise
+                        .then(() => {
+                            isFullscreen = true;
+                            fullscreenRetryCount = 0;
+                            isEnteringFullscreen = false;
+                            resolve();
+                        })
+                        .catch(err => {
+                            console.log('Fullscreen request failed:', err);
+                            isEnteringFullscreen = false;
+                            
+                            // Retry with exponential backoff
+                            if (retryAttempt < MAX_FULLSCREEN_RETRIES && quizActive) {
+                                const retryDelay = Math.min(50 * Math.pow(2, retryAttempt), 200);
+                                setTimeout(() => {
+                                    enterFullscreen(retryAttempt + 1);
+                                }, retryDelay);
+                            }
+                            reject(err);
+                        });
+                } else {
+                    // For non-promise APIs, assume success
+                    isFullscreen = true;
+                    isEnteringFullscreen = false;
+                    resolve();
+                }
+            });
+        });
+    }
+    
+    // Enhanced function to exit fullscreen mode
+    function exitFullscreen() {
+        // Clear any pending fullscreen operations
+        if (fullscreenTimeout) {
+            clearTimeout(fullscreenTimeout);
+            fullscreenTimeout = null;
+        }
+        
+        return new Promise((resolve, reject) => {
+            requestAnimationFrame(() => {
+                let exitPromise;
+                
+                if (document.exitFullscreen) {
+                    exitPromise = document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) { /* Safari */
+                    exitPromise = document.webkitExitFullscreen();
+                } else if (document.msExitFullscreen) { /* IE11 */
+                    exitPromise = document.msExitFullscreen();
+                } else if (document.mozCancelFullScreen) { /* Firefox */
+                    exitPromise = document.mozCancelFullScreen();
+                } else {
+                    reject(new Error('Exit fullscreen not supported'));
+                    return;
+                }
+                
+                if (exitPromise && exitPromise.catch) {
+                    exitPromise
+                        .then(() => {
+                            isFullscreen = false;
+                            resolve();
+                        })
+                        .catch(err => {
+                            console.log('Exit fullscreen failed:', err);
+                            isFullscreen = false;
+                            reject(err);
+                        });
+                } else {
+                    isFullscreen = false;
+                    resolve();
+                }
+            });
+        });
+    }
+    
+    // Function to block browser back navigation
+    function blockBackNavigation() {
+        if (!historyBlocked) {
+            // Add a dummy state to prevent back navigation
+            history.pushState(null, '', window.location.href);
+            historyBlocked = true;
+            
+            // Listen for back button and prevent it
+            window.addEventListener('popstate', handleBackNavigation);
+        }
+    }
+    
+    // Function to unblock browser back navigation
+    function unblockBackNavigation() {
+        if (historyBlocked) {
+            window.removeEventListener('popstate', handleBackNavigation);
+            historyBlocked = false;
+        }
+    }
+    
+    // Handle back navigation attempts during quiz - optimized
+    function handleBackNavigation(event) {
+        if (quizActive && quizStarted) {
+            // Prevent going back by pushing the state again
+            history.pushState(null, '', window.location.href);
+            
+            // Show warning overlay with smooth animation
+            const overlay = document.getElementById('quiz-warning-overlay');
+            const message = document.getElementById('warning-message');
+            
+            requestAnimationFrame(() => {
+                message.textContent = 'Navigation blocked! You cannot go back during the quiz. Complete the quiz to continue.';
+                overlay.classList.add('active');
+                
+                setTimeout(() => {
+                    requestAnimationFrame(() => {
+                        overlay.classList.remove('active');
+                    });
+                }, 3000);
+            });
+        }
+    }
+    
+    // Function to disable all back buttons in the UI
+    function disableBackButtons() {
+        const backButtons = document.querySelectorAll('.step-back-btn, #dino-review-back');
+        backButtons.forEach(button => {
+            button.style.display = 'none';
+            button.disabled = true;
+        });
+    }
+    
+    // Function to enable back buttons in the UI
+    function enableBackButtons() {
+        const backButtons = document.querySelectorAll('.step-back-btn, #dino-review-back');
+        backButtons.forEach(button => {
+            button.style.display = '';
+            button.disabled = false;
+        });
+    }
+    
+    // Optimized function to return to quiz from warning
     function returnToQuiz() {
-        document.getElementById('quiz-warning-overlay').classList.remove('active');
+        const overlay = document.getElementById('quiz-warning-overlay');
+        
+        requestAnimationFrame(() => {
+            overlay.classList.remove('active');
+        });
+        
         quizPaused = false;
+        
+        // Ensure fullscreen is still active when returning to quiz
+        if (quizActive && quizStarted) {
+            enterFullscreen().catch(err => {
+                console.error('Failed to re-enter fullscreen:', err);
+            });
+            
+            // Re-establish history blocking in case it was lost
+            if (!historyBlocked) {
+                blockBackNavigation();
+            }
+        }
         
         // Sync violation count when returning to quiz
         syncViolationCount();
@@ -522,50 +955,104 @@
         });
     }
     
-    // Function to sync screenshot count from server
-    let lastScreenshotCountSync = 0;
-    let isScreenshotCountSyncing = false;
-    const MIN_SCREENSHOT_COUNT_SYNC_INTERVAL = 10000; // 10 seconds minimum between syncs
-    
-    function syncScreenshotCount() {
-        if (!violationSessionKey) return;
-        
-        // Rate limiting: prevent excessive syncing
-        const now = Date.now();
-        const timeSinceLastSync = now - lastScreenshotCountSync;
-        if (timeSinceLastSync < MIN_SCREENSHOT_COUNT_SYNC_INTERVAL) {
-            console.debug('Screenshot count sync skipped - too soon since last sync');
-            return;
-        }
-        
-        // Prevent multiple simultaneous sync requests
-        if (isScreenshotCountSyncing) {
-            console.debug('Screenshot count sync already in progress, skipping');
-            return;
-        }
-        
-        isScreenshotCountSyncing = true;
-        lastScreenshotCountSync = now;
-        
-        fetch(`{% url "dino_game_get_screenshot_count" %}?session_key=${encodeURIComponent(violationSessionKey)}`)
-            .then(response => response.json())
-            .then(data => {
-                isScreenshotCountSyncing = false;
-                if (data.success) {
-                    screenshotCount = data.screenshot_count;
-                    // Always update UI, even when count is 0 (to show initial state)
-                    updateScreenshotViolationCountUI(screenshotCount);
-                    if (screenshotCount > 0) {
-                        updateScreenshotCountUI(screenshotCount);
-                    }
-                    console.log('📸 Screenshot count synced from database:', screenshotCount);
-                }
-            })
-            .catch(error => {
-                isScreenshotCountSyncing = false;
-                console.error('Failed to sync screenshot count:', error);
+    // Optimized function to show security activation notification
+    function showSecurityNotification() {
+        const notification = document.getElementById('security-notification');
+        if (notification) {
+            // Use requestAnimationFrame for smoother animation
+            requestAnimationFrame(() => {
+                notification.style.display = 'block';
+                
+                // Hide notification after animation completes (3 seconds)
+                // Use requestAnimationFrame for cleaner timeout
+                setTimeout(() => {
+                    requestAnimationFrame(() => {
+                        notification.style.display = 'none';
+                    });
+                }, 3000);
             });
+        }
     }
+
+    function isMobileQuizDevice() {
+        return window.matchMedia('(max-width: 991px)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    }
+
+    function isPortraitMode() {
+        const mediaPortrait = window.matchMedia('(orientation: portrait)').matches;
+        const viewportPortrait = window.innerHeight > window.innerWidth;
+
+        if (screen.orientation && typeof screen.orientation.type === 'string') {
+            const orientationPortrait = screen.orientation.type.startsWith('portrait');
+            return orientationPortrait || (mediaPortrait && viewportPortrait);
+        }
+
+        return mediaPortrait && viewportPortrait;
+    }
+
+    function isLandscapeMode() {
+        return !isPortraitMode();
+    }
+
+    function showOrientationHelper(show) {
+        const helper = document.getElementById('orientation-helper');
+        if (!helper) return;
+
+        const shouldShow = !!show && isPortraitMode();
+        helper.classList.toggle('show', shouldShow);
+        helper.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+    }
+
+    function recoverLandscapeOverlays() {
+        if (!quizActive || !quizStarted || !isMobileQuizDevice() || !isLandscapeMode()) {
+            return;
+        }
+
+        showOrientationHelper(false);
+
+        const warningOverlay = document.getElementById('quiz-warning-overlay');
+        if (warningOverlay && warningOverlay.classList.contains('active') && !document.hidden) {
+            warningOverlay.classList.remove('active');
+        }
+    }
+
+    async function lockLandscapeOrientation() {
+        if (!isMobileQuizDevice() || !quizActive || !quizStarted) {
+            showOrientationHelper(false);
+            return;
+        }
+
+        let locked = false;
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+            try {
+                await screen.orientation.lock('landscape');
+                locked = true;
+            } catch (err) {
+                console.warn('Orientation lock not available on this device/browser:', err);
+            }
+        }
+
+        // If API lock isn't supported or fails, show helper only while still portrait
+        showOrientationHelper(!locked && isPortraitMode() && quizActive && quizStarted);
+    }
+
+    function unlockOrientation() {
+        if (orientationRetryTimeout) {
+            clearTimeout(orientationRetryTimeout);
+            orientationRetryTimeout = null;
+        }
+        showOrientationHelper(false);
+
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+            try {
+                screen.orientation.unlock();
+            } catch (err) {
+                console.warn('Orientation unlock failed:', err);
+            }
+        }
+    }
+    
+
     
     // Function to get current quiz context (subject and folder)
     function getQuizContext() {
@@ -603,33 +1090,59 @@
                 quizActive = true;
                 quizStarted = true;  // Mark quiz as actually started by user
                 document.body.classList.add('quiz-active');
-                console.log('Quiz started - anti-cheating measures activated');
                 
-                // Start screenshot detection
-                const context = getQuizContext();
-                if (typeof startScreenshotDetection === 'function') {
-                    startScreenshotDetection(violationSessionKey, context.subject_id, context.folder_id);
-                }
-                if (typeof startScreenshotProtection === 'function') {
-                    startScreenshotProtection(violationSessionKey, 'quiz');
-                }
+                // Enable fullscreen and block navigation when quiz starts
+                blockBackNavigation();
+                disableBackButtons();
+                
+                // Enter fullscreen immediately with optimized timing
+                enterFullscreen().then(() => {
+                    lockLandscapeOrientation();
+                    // Show security notification only after fullscreen is confirmed
+                    requestAnimationFrame(() => {
+                        showSecurityNotification();
+                    });
+                }).catch(err => {
+                    // Fallback: show notification even if fullscreen fails
+                    console.error('Fullscreen activation error:', err);
+                    lockLandscapeOrientation();
+                    showSecurityNotification();
+                });
+                
+                console.log('Quiz started - Fullscreen activated and navigation blocked');
+                
             } else if (reviewScreen && reviewScreen.classList.contains('active')) {
                 quizActive = true;
                 quizStarted = true;  // Mark quiz as actually started by user
                 document.body.classList.add('quiz-active');
-                console.log('Review mode - anti-cheating measures activated');
                 
-                // Start screenshot detection in review mode
-                const context = getQuizContext();
-                if (typeof startScreenshotDetection === 'function') {
-                    startScreenshotDetection(violationSessionKey, context.subject_id, context.folder_id);
-                }
-                if (typeof startScreenshotProtection === 'function') {
-                    startScreenshotProtection(violationSessionKey, 'review');
-                }
+                // Enable fullscreen and block navigation for review mode too
+                blockBackNavigation();
+                disableBackButtons();
+                
+                // Enter fullscreen with optimized timing for review mode
+                enterFullscreen().then(() => {
+                    lockLandscapeOrientation();
+                    requestAnimationFrame(() => {
+                        showSecurityNotification();
+                    });
+                }).catch(err => {
+                    console.error('Fullscreen activation error:', err);
+                    lockLandscapeOrientation();
+                    showSecurityNotification();
+                });
+                
+                console.log('Quiz review started - Fullscreen activated and navigation blocked');
+                
             } else {
                 quizActive = false;
                 document.body.classList.remove('quiz-active');
+                
+                // Exit fullscreen and unblock navigation when quiz ends
+                exitFullscreen();
+                unblockBackNavigation();
+                enableBackButtons();
+                unlockOrientation();
                 
                 // Stop screenshot detection when quiz ends
                 if (typeof stopScreenshotDetection === 'function') {
@@ -638,6 +1151,8 @@
                 if (typeof stopScreenshotProtection === 'function') {
                     stopScreenshotProtection();
                 }
+                
+                console.log('Quiz ended - Fullscreen and navigation blocking removed');
             }
         });
     });
@@ -664,6 +1179,7 @@
         // When user returns to the page, sync violation count
         if (quizActive && !document.hidden && quizStarted && timeSinceLoad > gracePeriod) {
             syncViolationCount();
+            recoverLandscapeOverlays();
         }
         
         // Only count violations if:
@@ -754,34 +1270,16 @@
         const warningOverlay = document.getElementById('quiz-warning-overlay');
         if (warningOverlay) {
             warningOverlay.classList.add('active');
+
+            setTimeout(() => {
+                if (!document.hidden && quizActive && quizStarted) {
+                    warningOverlay.classList.remove('active');
+                }
+            }, 2200);
         }
     }
     
-    // Helper function to update screenshot violation count in UI
-    function updateScreenshotViolationCountUI(count) {
-        const screenshotCountElement = document.getElementById('screenshot-violation-count');
-        if (screenshotCountElement) {
-            screenshotCountElement.textContent = '📸 Screenshots: ' + count;
-            
-            // Add visual feedback - flash the counter
-            screenshotCountElement.classList.add('flash-warning');
-            setTimeout(() => {
-                screenshotCountElement.classList.remove('flash-warning');
-            }, 500);
-        }
-        
-        // Update warning message
-        const warningMessage = document.getElementById('warning-message');
-        if (warningMessage) {
-            warningMessage.textContent = 'Screenshot attempt detected! This action has been logged.';
-        }
-        
-        // Show warning overlay
-        const warningOverlay = document.getElementById('quiz-warning-overlay');
-        if (warningOverlay) {
-            warningOverlay.classList.add('active');
-        }
-    }
+
     
     // Prevent right-click during quiz on mobile
     document.addEventListener('contextmenu', function(e) {
@@ -802,459 +1300,6 @@
         }
     });
     
-    // Disable text selection during quiz on mobile
-    document.addEventListener('selectstart', function(e) {
-        if (quizActive && window.innerWidth <= 768) {
-            e.preventDefault();
-            return false;
-        }
-    });
-    
-    // Screenshot Protection - Call endpoint periodically to verify protection is active
-    let screenshotProtectionInterval = null;
-    let currentQuizMode = 'quiz'; // 'quiz' or 'review'
-    let protectionSessionKey = null;
-    let lastProtectionCheck = 0;
-    let isProtectionCheckPending = false;
-    
-    // Rate limiting: minimum time between protection checks (prevent loops)
-    const MIN_PROTECTION_CHECK_INTERVAL = 25000; // 25 seconds minimum
-    
-    function startScreenshotProtection(sessionKey, mode = 'quiz') {
-        currentQuizMode = mode;
-        protectionSessionKey = sessionKey;
-        
-        // Clear any existing interval
-        if (screenshotProtectionInterval) {
-            clearInterval(screenshotProtectionInterval);
-            screenshotProtectionInterval = null;
-        }
-        
-        // Debounce: prevent multiple calls in quick succession
-        const now = Date.now();
-        if (now - lastProtectionCheck < 5000) {
-            console.debug('Screenshot protection already recently started, skipping');
-            return;
-        }
-        
-        // Call protection endpoint every 60 seconds (reduced frequency to minimize server load)
-        screenshotProtectionInterval = setInterval(function() {
-            if (!quizActive || !sessionKey) {
-                stopScreenshotProtection();
-                return;
-            }
-            
-            // Skip if a check is already in progress
-            if (isProtectionCheckPending) {
-                console.debug('Screenshot protection check already pending, skipping');
-                return;
-            }
-            
-            // Rate limiting check
-            const timeSinceLastCheck = Date.now() - lastProtectionCheck;
-            if (timeSinceLastCheck < MIN_PROTECTION_CHECK_INTERVAL) {
-                console.debug('Screenshot protection check too soon, skipping');
-                return;
-            }
-            
-            isProtectionCheckPending = true;
-            lastProtectionCheck = Date.now();
-            
-            fetch('{% url "dino_game_screenshot_protection" %}', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken')
-                },
-                body: JSON.stringify({
-                    session_key: sessionKey,
-                    mode: currentQuizMode
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                isProtectionCheckPending = false;
-                if (data.success && data.protection_active) {
-                    // Protection is active - silent success (no console spam)
-                } else if (data.error) {
-                    console.debug('Screenshot protection check:', data.message || data.error);
-                }
-            })
-            .catch(error => {
-                isProtectionCheckPending = false;
-                console.debug('Screenshot protection check error:', error);
-            });
-        }, 60000); // Check every 60 seconds (reduced from 30 to minimize load)
-        
-        // Initial check on start (only once)
-        lastProtectionCheck = Date.now();
-        isProtectionCheckPending = true;
-        
-        fetch('{% url "dino_game_screenshot_protection" %}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken')
-            },
-            body: JSON.stringify({
-                session_key: sessionKey,
-                mode: currentQuizMode
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            isProtectionCheckPending = false;
-            if (data.success && data.protection_active) {
-                console.log('📸 Screenshot protection initialized');
-            }
-        })
-        .catch(error => {
-            isProtectionCheckPending = false;
-            console.debug('Screenshot protection initialization error:', error);
-        });
-    }
-    
-    function stopScreenshotProtection() {
-        if (screenshotProtectionInterval) {
-            clearInterval(screenshotProtectionInterval);
-            screenshotProtectionInterval = null;
-            isProtectionCheckPending = false;
-            console.log('📸 Screenshot protection stopped');
-        }
-    }
-    
-    // Expose functions globally
-    window.startScreenshotProtection = startScreenshotProtection;
-    window.stopScreenshotProtection = stopScreenshotProtection;
-    
-    // ========================================
-    // SCREENSHOT DETECTION FOR MOBILE
-    // ========================================
-    
-    let screenshotCount = 0;
-    let currentSessionKey = null;
-    let currentSubjectId = null;
-    let currentFolderId = null;
-    let lastVisibilityChange = 0;
-    let screenshotDetectionActive = false;
-    
-    // Function to log screenshot attempt to backend
-    function logScreenshotAttempt(detectionMethod) {
-        if (!screenshotDetectionActive || !currentSessionKey) {
-            return;
-        }
-        
-        // Rate limiting: prevent multiple logs within 2 seconds
-        const now = Date.now();
-        const timeSinceLastLog = now - (window.lastScreenshotLog || 0);
-        if (timeSinceLastLog < 2000) {
-            console.debug('Screenshot log rate limited, ignoring duplicate detection');
-            return;
-        }
-        window.lastScreenshotLog = now;
-        
-        // Optimistically increment UI before server responds
-        const optimisticCount = screenshotCount + 1;
-        updateScreenshotCountUI(optimisticCount);
-        updateScreenshotViolationCountUI(optimisticCount);
-        
-        fetch('{% url "dino_game_log_screenshot" %}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCookie('csrftoken')
-            },
-            body: JSON.stringify({
-                session_key: currentSessionKey,
-                subject_id: currentSubjectId,
-                folder_id: currentFolderId,
-                detection_method: detectionMethod
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Sync with actual server count
-                screenshotCount = data.violation_count;
-                updateScreenshotCountUI(screenshotCount);
-                updateScreenshotViolationCountUI(screenshotCount);
-                console.warn('📸 Screenshot attempt logged:', detectionMethod, 'Count:', screenshotCount);
-            } else {
-                // Revert optimistic update if server rejected
-                updateScreenshotCountUI(screenshotCount);
-                updateScreenshotViolationCountUI(screenshotCount);
-            }
-        })
-        .catch(error => {
-            console.error('Error logging screenshot attempt:', error);
-            // Keep optimistic count even on error (offline mode)
-            screenshotCount = optimisticCount;
-        });
-    }
-    
-    // Update UI to show screenshot count
-    function updateScreenshotCountUI(count) {
-        // Create or update screenshot warning element
-        let screenshotWarning = document.getElementById('screenshot-warning');
-        if (!screenshotWarning) {
-            screenshotWarning = document.createElement('div');
-            screenshotWarning.id = 'screenshot-warning';
-            screenshotWarning.style.cssText = `
-                position: fixed;
-                top: 20px;
-                right: 20px;
-                background: linear-gradient(135deg, #ff4444, #cc0000);
-                color: white;
-                padding: 15px 20px;
-                border-radius: 10px;
-                box-shadow: 0 4px 15px rgba(255, 68, 68, 0.4);
-                z-index: 10000;
-                font-weight: bold;
-                display: none;
-                animation: slideInRight 0.3s ease;
-            `;
-            document.body.appendChild(screenshotWarning);
-        }
-        
-        if (count > 0) {
-            screenshotWarning.innerHTML = `
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 1.5rem;">📸</span>
-                    <div>
-                        <div style="font-size: 0.9rem;">Screenshot Attempts</div>
-                        <div style="font-size: 1.5rem;">${count}</div>
-                    </div>
-                </div>
-            `;
-            screenshotWarning.style.display = 'block';
-            
-            // Flash effect
-            screenshotWarning.style.animation = 'none';
-            setTimeout(() => {
-                screenshotWarning.style.animation = 'pulse 0.5s ease';
-            }, 10);
-        }
-    }
-    
-    // Method 1: Visibility API Detection (works on iOS and Android)
-    // Track visibility state for screenshot detection
-    let visibilityHiddenTime = 0;
-    let wasHiddenForScreenshot = false;
-    
-    document.addEventListener('visibilitychange', function() {
-        if (!screenshotDetectionActive || !quizActive) return;
-        
-        const now = Date.now();
-        
-        if (document.hidden) {
-            // Page is being hidden - record the time
-            visibilityHiddenTime = now;
-            wasHiddenForScreenshot = false;
-        } else {
-            // Page became visible again
-            if (visibilityHiddenTime > 0) {
-                const hiddenDuration = now - visibilityHiddenTime;
-                
-                // Screenshot detection criteria:
-                // 1. Very short hidden duration (80-400ms) - too fast to be a tab switch
-                // 2. On mobile devices (width <= 768px)
-                // 3. Not during page load or initial setup
-                // 4. Not immediately after last detection (prevent double counting)
-                const timeSinceLoad = now - pageLoadTime;
-                const isMobile = window.innerWidth <= 768;
-                const timeSinceLastDetection = now - (window.lastScreenshotDetection || 0);
-                
-                // More strict criteria: 80-400ms window, 2 second cooldown between detections
-                if (hiddenDuration >= 80 && hiddenDuration <= 400 && 
-                    isMobile && 
-                    timeSinceLoad > 3000 && 
-                    timeSinceLastDetection > 2000) {
-                    // This is likely a screenshot, not a tab switch
-                    // Tab switches typically take longer (user stays away longer)
-                    logScreenshotAttempt('visibility_api');
-                    wasHiddenForScreenshot = true;
-                    window.lastScreenshotDetection = now;
-                }
-                
-                visibilityHiddenTime = 0;
-            }
-        }
-        
-        lastVisibilityChange = now;
-    });
-    
-    // Method 2: Page Blur/Focus Detection (Android)
-    let blurTime = 0;
-    window.addEventListener('blur', function() {
-        if (!screenshotDetectionActive || !quizActive) return;
-        blurTime = Date.now();
-    });
-    
-    window.addEventListener('focus', function() {
-        if (!screenshotDetectionActive || !quizActive || blurTime === 0) return;
-        
-        const now = Date.now();
-        const blurDuration = now - blurTime;
-        const isMobile = window.innerWidth <= 768;
-        const timeSinceLastDetection = now - (window.lastScreenshotDetection || 0);
-        
-        // More strict: 80-400ms window, 2 second cooldown between detections
-        // Very short blur (80-400ms) on mobile often indicates screenshot
-        // Longer blur times are more likely to be tab switches or app switches
-        if (blurDuration >= 80 && blurDuration <= 400 && 
-            isMobile && 
-            timeSinceLastDetection > 2000) {
-            // Only log if we didn't already log this as a screenshot via visibility API
-            if (!wasHiddenForScreenshot) {
-                logScreenshotAttempt('blur_focus');
-                window.lastScreenshotDetection = now;
-            }
-        }
-        
-        blurTime = 0;
-        // Reset the flag after a short delay
-        setTimeout(() => {
-            wasHiddenForScreenshot = false;
-        }, 1000);
-    });
-    
-    // Method 3: Touch Gesture Detection (Android - Volume Down + Power)
-    let volumeDownPressed = false;
-    let powerButtonTime = 0;
-    
-    document.addEventListener('keydown', function(e) {
-        if (!screenshotDetectionActive || !quizActive) return;
-        
-        // Detect volume down key (Android)
-        if (e.key === 'VolumeDown' || e.keyCode === 174) {
-            volumeDownPressed = true;
-            powerButtonTime = Date.now();
-        }
-        
-        // Detect power button or screenshot key
-        if (e.key === 'PrintScreen' || e.keyCode === 44 || 
-            e.key === 'Power' || e.keyCode === 26) {
-            
-            const timeDiff = Date.now() - powerButtonTime;
-            
-            if (volumeDownPressed && timeDiff < 500) {
-                // Volume Down + Power pressed together - Android screenshot
-                logScreenshotAttempt('keyboard_gesture');
-                e.preventDefault();
-                return false;
-            }
-            
-            // Direct screenshot key
-            logScreenshotAttempt('keyboard_shortcut');
-            e.preventDefault();
-            return false;
-        }
-    });
-    
-    document.addEventListener('keyup', function(e) {
-        if (e.key === 'VolumeDown' || e.keyCode === 174) {
-            volumeDownPressed = false;
-        }
-    });
-    
-    // Method 4: Touch Combination Detection (iOS - Power + Home or Power + Volume Up)
-    let touchStartTime = 0;
-    let touchCount = 0;
-    
-    document.addEventListener('touchstart', function(e) {
-        if (!screenshotDetectionActive || !quizActive) return;
-        
-        touchCount = e.touches.length;
-        touchStartTime = Date.now();
-        
-        // Multiple simultaneous touches might indicate screenshot gesture
-        if (touchCount >= 2) {
-            setTimeout(() => {
-                // If touches held for short time (100-300ms), might be screenshot
-                const holdTime = Date.now() - touchStartTime;
-                if (holdTime > 100 && holdTime < 300 && e.touches.length === 0) {
-                    logScreenshotAttempt('touch_gesture');
-                }
-            }, 350);
-        }
-    });
-    
-    // Method 5: Orientation Change Detection (some devices screenshot on rotate)
-    let lastOrientation = window.orientation;
-    window.addEventListener('orientationchange', function() {
-        if (!screenshotDetectionActive || !quizActive) return;
-        
-        // Rapid orientation changes might indicate screenshot attempts
-        const newOrientation = window.orientation;
-        if (newOrientation !== lastOrientation) {
-            setTimeout(() => {
-                if (window.orientation === lastOrientation) {
-                    // Orientation changed and changed back quickly
-                    logScreenshotAttempt('orientation_change');
-                }
-            }, 1000);
-        }
-        lastOrientation = newOrientation;
-    });
-    
-    // Method 6: Clipboard API Detection (some screenshot tools copy to clipboard)
-    document.addEventListener('copy', function(e) {
-        if (!screenshotDetectionActive || !quizActive) return;
-        
-        // If copying without selection, might be screenshot
-        const selection = window.getSelection().toString();
-        if (!selection || selection.length === 0) {
-            logScreenshotAttempt('clipboard_copy');
-        }
-    });
-    
-    // Start screenshot detection
-    function startScreenshotDetection(sessionKey, subjectId, folderId) {
-        screenshotDetectionActive = true;
-        currentSessionKey = sessionKey;
-        currentSubjectId = subjectId;
-        currentFolderId = folderId;
-        lastVisibilityChange = Date.now();
-        
-        console.log('📸 Screenshot detection activated');
-        
-        // Sync current count from database (this handles page refresh)
-        syncScreenshotCount();
-    }
-    
-    // Stop screenshot detection
-    function stopScreenshotDetection() {
-        screenshotDetectionActive = false;
-        currentSessionKey = null;
-        currentSubjectId = null;
-        currentFolderId = null;
-        console.log('📸 Screenshot detection deactivated');
-    }
-    
-    // Expose functions globally
-    window.startScreenshotDetection = startScreenshotDetection;
-    window.stopScreenshotDetection = stopScreenshotDetection;
-    
-    // Add CSS animations
-    const screenshotStyle = document.createElement('style');
-    screenshotStyle.textContent = `
-        @keyframes slideInRight {
-            from {
-                transform: translateX(100%);
-                opacity: 0;
-            }
-            to {
-                transform: translateX(0);
-                opacity: 1;
-            }
-        }
-        @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.05); }
-        }
-    `;
-    document.head.appendChild(screenshotStyle);
-    
     // Helper function to get CSRF token
     function getCookie(name) {
         let cookieValue = null;
@@ -1270,131 +1315,6 @@
         }
         return cookieValue;
     }
-    
-    // Warn before leaving page during quiz
-    window.addEventListener('beforeunload', function(e) {
-        if (quizActive && !quizPaused) {
-            // Save quiz state before potential refresh
-            saveQuizState();
-            e.preventDefault();
-            e.returnValue = 'You are currently taking a quiz. Are you sure you want to leave?';
-            return e.returnValue;
-        }
-    });
-    
-    // ========================================
-    // QUIZ STATE PERSISTENCE - SURVIVE PAGE REFRESH
-    // ========================================
-    
-    const QUIZ_STATE_KEY = 'quiz_state_{{ student.id }}';
-    
-    // Save quiz state to localStorage
-    function saveQuizState() {
-        if (!quizActive) return;
-        
-        const state = {
-            active: quizActive,
-            violationCount: violationCount,
-            violationSessionKey: violationSessionKey,
-            timestamp: Date.now(),
-            // Additional state from the game (will be populated by dino_game.js)
-            gameScreen: document.getElementById('dino-game-screen')?.classList.contains('active'),
-            reviewScreen: document.getElementById('dino-review-screen')?.classList.contains('active'),
-        };
-        
-        try {
-            localStorage.setItem(QUIZ_STATE_KEY, JSON.stringify(state));
-            console.log('Quiz state saved:', state);
-        } catch (err) {
-            console.error('Failed to save quiz state:', err);
-        }
-    }
-    
-    // Restore quiz state from localStorage
-    function restoreQuizState() {
-        try {
-            const savedState = localStorage.getItem(QUIZ_STATE_KEY);
-            if (!savedState) return null;
-            
-            const state = JSON.parse(savedState);
-            
-            // Check if state is recent (within last 2 hours)
-            const twoHours = 2 * 60 * 60 * 1000;
-            if (Date.now() - state.timestamp > twoHours) {
-                console.log('Quiz state expired, clearing...');
-                clearQuizState();
-                return null;
-            }
-            
-            console.log('Quiz state restored:', state);
-            
-            // Restore violation session key first
-            if (state.violationSessionKey) {
-                violationSessionKey = state.violationSessionKey;
-                
-                // Fetch the actual violation count from server to ensure accuracy
-                fetch('/api/dino-game/get-violations/?session_key=' + encodeURIComponent(violationSessionKey))
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            violationCount = data.violation_count;
-                            document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
-                            console.log('Violation count synced from server:', violationCount);
-                        } else {
-                            // Fallback to localStorage value
-                            if (state.violationCount) {
-                                violationCount = state.violationCount;
-                                document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
-                            }
-                        }
-                    })
-                    .catch(err => {
-                        console.error('Failed to fetch violation count from server:', err);
-                        // Fallback to localStorage value
-                        if (state.violationCount) {
-                            violationCount = state.violationCount;
-                            document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
-                        }
-                    });
-            } else if (state.violationCount) {
-                // No session key but we have a count from localStorage
-                violationCount = state.violationCount;
-                document.getElementById('violation-count').textContent = 'Violations: ' + violationCount;
-            }
-            
-            return state;
-        } catch (err) {
-            console.error('Failed to restore quiz state:', err);
-            return null;
-        }
-    }
-    
-    // Clear quiz state from localStorage
-    function clearQuizState() {
-        try {
-            localStorage.removeItem(QUIZ_STATE_KEY);
-            console.log('Quiz state cleared');
-        } catch (err) {
-            console.error('Failed to clear quiz state:', err);
-        }
-    }
-    
-    // Save state periodically during quiz
-    setInterval(function() {
-        if (quizActive && !quizPaused) {
-            saveQuizState();
-        }
-    }, 5000); // Save every 5 seconds
-    
-    // Clear state when quiz is completed
-    window.addEventListener('quizCompleted', function() {
-        clearQuizState();
-    });
-    
-    // Expose functions globally for use in dino_game.js
-    window.saveQuizState = saveQuizState;
-    window.restoreQuizState = restoreQuizState;
-    window.clearQuizState = clearQuizState;
     
     // Add CSS animations for notifications
     const style = document.createElement('style');
@@ -1421,6 +1341,140 @@
         }
     `;
     document.head.appendChild(style);
+    
+    // Monitor fullscreen state changes
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+    
+    function handleFullscreenChange() {
+        const isCurrentlyFullscreen = !!(document.fullscreenElement || 
+                                         document.webkitFullscreenElement || 
+                                         document.mozFullScreenElement || 
+                                         document.msFullscreenElement);
+        
+        // Debounce fullscreen changes to prevent rapid re-triggering
+        if (fullscreenTimeout) {
+            clearTimeout(fullscreenTimeout);
+        }
+        
+        if (quizActive && quizStarted && !isCurrentlyFullscreen && !isEnteringFullscreen) {
+            // User exited fullscreen during quiz - re-enter immediately
+            fullscreenTimeout = setTimeout(() => {
+                if (quizActive && quizStarted) {
+                    enterFullscreen().catch(err => {
+                        console.error('Failed to re-enter fullscreen:', err);
+                    });
+                }
+            }, 50); // Minimal delay for debouncing
+            
+            // Show warning with optimized animation
+            const warningOverlay = document.getElementById('quiz-warning-overlay');
+            const warningMessage = document.getElementById('warning-message');
+            
+            if (warningOverlay && warningMessage) {
+                requestAnimationFrame(() => {
+                    warningMessage.textContent = 'Fullscreen mode is required during the quiz. Returning to fullscreen...';
+                    warningOverlay.classList.add('active');
+                    
+                    // Use requestAnimationFrame for smoother timing
+                    setTimeout(() => {
+                        requestAnimationFrame(() => {
+                            warningOverlay.classList.remove('active');
+                        });
+                    }, 2500); // Reduced from 3000ms
+                });
+            }
+        }
+        
+        isFullscreen = isCurrentlyFullscreen;
+    }
+    
+    // Additional keyboard restrictions when quiz is active - optimized with passive: false where needed
+    document.addEventListener('keydown', function(e) {
+        if (quizActive && quizStarted) {
+            // Block F11 (fullscreen toggle) during quiz
+            if (e.key === 'F11') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+            
+            // Block Escape key (can exit fullscreen)
+            if (e.key === 'Escape' || e.key === 'Esc') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+            
+            // Block Alt+Tab (task switching)  
+            if (e.altKey && e.key === 'Tab') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+            
+            // Block Ctrl+Shift+I or F12 (Developer tools)
+            if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && e.key === 'I')) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+        }
+    }, { capture: true }); // Use capture phase for better interception
+    
+    // Initial setup when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+        const isFullscreenNow = () => !!(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+        );
+
+        // Pre-trigger fullscreen on direct user gestures for better browser compatibility
+        const bindFullscreenOnClick = (elementId) => {
+            const trigger = document.getElementById(elementId);
+            if (!trigger) return;
+            trigger.addEventListener('click', () => {
+                if (isFullscreenNow()) return;
+                enterFullscreen().catch(err => {
+                    console.warn('Fullscreen gesture pre-trigger failed:', err);
+                });
+
+                // Mobile browsers often require direct user gesture for orientation lock
+                if (isMobileQuizDevice()) {
+                    setTimeout(() => {
+                        lockLandscapeOrientation();
+                    }, 50);
+                }
+            }, { capture: true });
+        };
+
+        bindFullscreenOnClick('dino-start-btn');
+        bindFullscreenOnClick('confirmStartQuiz');
+
+        // Re-attempt orientation lock when device rotates during active quiz
+        const handleOrientationChange = () => {
+            if (!quizActive || !quizStarted || !isMobileQuizDevice()) {
+                showOrientationHelper(false);
+                return;
+            }
+
+            if (orientationRetryTimeout) {
+                clearTimeout(orientationRetryTimeout);
+            }
+            orientationRetryTimeout = setTimeout(() => {
+                lockLandscapeOrientation();
+                recoverLandscapeOverlays();
+            }, 120);
+        };
+
+        window.addEventListener('orientationchange', handleOrientationChange);
+        window.addEventListener('resize', handleOrientationChange);
+
+    });
 </script>
 {% endblock %}
 

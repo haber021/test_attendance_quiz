@@ -1,0 +1,622 @@
+{% extends 'attendance/base.html' %}
+
+{% block title %}Edit All Questions - {{ folder.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    :root {
+        --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        --success-gradient: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        --info-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        --warning-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        --danger-gradient: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+        --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        --hover-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+        --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        min-height: 100vh;
+    }
+
+    .page-header {
+        background: white;
+        padding: 2rem;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        animation: fadeInDown 0.6s ease-out;
+    }
+
+    .page-header h2 {
+        margin: 0;
+        font-weight: 700;
+        background: var(--primary-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .folder-info-card {
+        background: white;
+        border: none;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        overflow: hidden;
+        animation: fadeIn 0.8s ease-out;
+    }
+
+    .folder-info-header {
+        background: var(--primary-gradient);
+        color: white;
+        padding: 1.5rem;
+        border-bottom: 3px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .folder-info-body {
+        padding: 1.5rem;
+    }
+
+    .stat-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.9rem;
+    }
+
+    .stat-badge.primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+
+    .stat-badge.info {
+        background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        color: white;
+    }
+
+    .question-card {
+        background: white;
+        border: none;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+        margin-bottom: 2rem;
+        overflow: hidden;
+        transition: var(--transition);
+        animation: fadeInUp 0.6s ease-out;
+        animation-fill-mode: both;
+    }
+
+    .question-card:hover {
+        transform: translateY(-5px);
+        box-shadow: var(--hover-shadow);
+    }
+
+    .question-header {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        padding: 1.25rem 1.5rem;
+        border-bottom: 2px solid #dee2e6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    .question-number {
+        font-size: 1.5rem;
+        font-weight: 700;
+        background: var(--primary-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .question-badges {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .question-body {
+        padding: 1.5rem;
+    }
+
+    .question-text {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 1.5rem;
+        padding: 1rem;
+        background: #f8f9fa;
+        border-left: 4px solid #667eea;
+        border-radius: 8px;
+    }
+
+    .question-image {
+        max-width: 400px;
+        max-height: 300px;
+        border-radius: 8px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        margin-bottom: 1.5rem;
+        object-fit: contain;
+    }
+
+    .options-grid {
+        display: grid;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .option-item {
+        padding: 1rem;
+        border: 2px solid #dee2e6;
+        border-radius: 10px;
+        background: white;
+        transition: var(--transition);
+        display: flex;
+        align-items: start;
+        gap: 1rem;
+    }
+
+    .option-item.correct {
+        border-color: #28a745;
+        background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+    }
+
+    .option-item:hover {
+        border-color: #667eea;
+        background: #f8f9fa;
+    }
+
+    .option-key {
+        font-weight: 700;
+        font-size: 1.1rem;
+        color: #667eea;
+        min-width: 30px;
+    }
+
+    .option-text {
+        flex: 1;
+        color: #333;
+    }
+
+    .option-item.correct .option-key {
+        color: #28a745;
+    }
+
+    .correct-indicator {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .answer-section {
+        padding: 1rem;
+        background: linear-gradient(135deg, #fff3cd 0%, #ffeaa7 100%);
+        border-radius: 10px;
+        margin-bottom: 1.5rem;
+    }
+
+    .answer-label {
+        font-weight: 700;
+        color: #856404;
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .answer-text {
+        color: #533f03;
+        padding: 0.75rem;
+        background: white;
+        border-radius: 8px;
+        font-family: monospace;
+    }
+
+    .explanation-section {
+        padding: 1rem;
+        background: linear-gradient(135deg, #cfe2ff 0%, #b6d4fe 100%);
+        border-radius: 10px;
+        margin-bottom: 1.5rem;
+    }
+
+    .explanation-label {
+        font-weight: 700;
+        color: #084298;
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .explanation-text {
+        color: #052c65;
+    }
+
+    .question-meta {
+        padding: 1rem 1.5rem;
+        background: #f8f9fa;
+        border-top: 1px solid #dee2e6;
+        font-size: 0.85rem;
+        color: #6c757d;
+    }
+
+    .action-buttons {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+
+    .btn {
+        border-radius: 8px;
+        padding: 0.5rem 1.25rem;
+        font-weight: 600;
+        transition: var(--transition);
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .btn-primary {
+        background: var(--primary-gradient);
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-warning {
+        background: var(--warning-gradient);
+        color: white;
+    }
+
+    .btn-warning:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(240, 147, 251, 0.3);
+    }
+
+    .btn-danger {
+        background: var(--danger-gradient);
+        color: white;
+    }
+
+    .btn-danger:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(255, 107, 107, 0.3);
+    }
+
+    .badge {
+        border-radius: 6px;
+        padding: 0.4rem 0.75rem;
+        font-weight: 600;
+        font-size: 0.85rem;
+    }
+
+    .badge-custom-primary {
+        background: var(--primary-gradient);
+        color: white;
+    }
+
+    .badge-custom-success {
+        background: var(--success-gradient);
+        color: white;
+    }
+
+    .badge-custom-info {
+        background: var(--info-gradient);
+        color: white;
+    }
+
+    .badge-custom-warning {
+        background: linear-gradient(135deg, #ffeaa7 0%, #fdcb6e 100%);
+        color: #2d3436;
+    }
+
+    .empty-state {
+        padding: 5rem 2rem;
+        text-align: center;
+        background: white;
+        border-radius: 15px;
+        box-shadow: var(--card-shadow);
+    }
+
+    .empty-state-icon {
+        font-size: 5rem;
+        color: #ccc;
+        margin-bottom: 1.5rem;
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes fadeInDown {
+        from {
+            opacity: 0;
+            transform: translateY(-20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes fadeInUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <h2>
+                <i class="bi bi-pencil-square"></i> Edit All Questions
+            </h2>
+            <div class="d-flex gap-2">
+                <a href="{% url 'folder_list' %}" class="btn btn-secondary">
+                    <i class="bi bi-arrow-left me-1"></i> Back to Folders
+                </a>
+                <a href="{% url 'question_create' %}?subject={{ folder.subject.id }}&folder={{ folder.id }}" class="btn btn-primary">
+                    <i class="bi bi-plus-circle me-1"></i> Add New Question
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Folder Information Card -->
+    <div class="folder-info-card">
+        <div class="folder-info-header">
+            <h4 class="mb-0">
+                <i class="bi bi-folder-fill me-2"></i>{{ folder.name }}
+            </h4>
+        </div>
+        <div class="folder-info-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div>
+                        <strong><i class="bi bi-book me-2"></i>Subject:</strong>
+                        <span class="badge badge-custom-primary ms-2">{{ folder.subject.code }}</span>
+                        <span class="ms-1">{{ folder.subject.name }}</span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div>
+                        <strong><i class="bi bi-question-circle me-2"></i>Total Questions:</strong>
+                        <span class="badge badge-custom-info ms-2">{{ total_questions }}</span>
+                    </div>
+                </div>
+                {% if folder.description %}
+                <div class="col-12 mt-3">
+                    <strong><i class="bi bi-card-text me-2"></i>Description:</strong>
+                    <div class="mt-2 p-3 bg-light rounded">{{ folder.description }}</div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Questions List -->
+    {% if questions %}
+        {% for question in questions %}
+        <div class="question-card" id="question-{{ question.id }}">
+            <div class="question-header">
+                <div class="question-number">
+                    <i class="bi bi-patch-question-fill"></i>
+                    Question {{ forloop.counter }}
+                </div>
+                <div class="question-badges">
+                    <span class="badge badge-custom-primary">
+                        {{ question.get_question_type_display }}
+                    </span>
+                    <span class="badge {% if question.difficulty == 'easy' %}bg-success{% elif question.difficulty == 'medium' %}badge-custom-warning{% else %}bg-danger{% endif %}">
+                        <i class="bi bi-speedometer2 me-1"></i>{{ question.get_difficulty_display }}
+                    </span>
+                    {% if question.is_active %}
+                        <span class="badge badge-custom-success">
+                            <i class="bi bi-check-circle-fill me-1"></i>Active
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary">
+                            <i class="bi bi-dash-circle me-1"></i>Inactive
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="question-body">
+                <!-- Question Text -->
+                <div class="question-text">
+                    {{ question.question_text }}
+                </div>
+
+                <!-- Question Image -->
+                {% if question.image %}
+                <div class="mb-3">
+                    <img src="{{ question.image.url }}" alt="Question Image" class="question-image">
+                </div>
+                {% endif %}
+
+                <!-- Options for Multiple Choice, Checkboxes, Dropdown, True/False -->
+                {% if question.question_type in 'multiple_choice,checkboxes,dropdown,true_false' %}
+                <div class="options-grid">
+                    {% if question.option_a %}
+                    <div class="option-item {% if question.question_type == 'checkboxes' and 'A' in question.checkbox_answers or question.correct_answer == 'A' %}correct{% endif %}">
+                        <div class="option-key">A.</div>
+                        <div class="option-text">{{ question.option_a }}</div>
+                        {% if question.question_type == 'checkboxes' and 'A' in question.checkbox_answers or question.correct_answer == 'A' %}
+                        <div class="correct-indicator">
+                            <i class="bi bi-check-circle-fill"></i> Correct
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    {% if question.option_b %}
+                    <div class="option-item {% if question.question_type == 'checkboxes' and 'B' in question.checkbox_answers or question.correct_answer == 'B' %}correct{% endif %}">
+                        <div class="option-key">B.</div>
+                        <div class="option-text">{{ question.option_b }}</div>
+                        {% if question.question_type == 'checkboxes' and 'B' in question.checkbox_answers or question.correct_answer == 'B' %}
+                        <div class="correct-indicator">
+                            <i class="bi bi-check-circle-fill"></i> Correct
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    {% if question.option_c %}
+                    <div class="option-item {% if question.question_type == 'checkboxes' and 'C' in question.checkbox_answers or question.correct_answer == 'C' %}correct{% endif %}">
+                        <div class="option-key">C.</div>
+                        <div class="option-text">{{ question.option_c }}</div>
+                        {% if question.question_type == 'checkboxes' and 'C' in question.checkbox_answers or question.correct_answer == 'C' %}
+                        <div class="correct-indicator">
+                            <i class="bi bi-check-circle-fill"></i> Correct
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    {% if question.option_d %}
+                    <div class="option-item {% if question.question_type == 'checkboxes' and 'D' in question.checkbox_answers or question.correct_answer == 'D' %}correct{% endif %}">
+                        <div class="option-key">D.</div>
+                        <div class="option-text">{{ question.option_d }}</div>
+                        {% if question.question_type == 'checkboxes' and 'D' in question.checkbox_answers or question.correct_answer == 'D' %}
+                        <div class="correct-indicator">
+                            <i class="bi bi-check-circle-fill"></i> Correct
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <!-- Answer Text for Short Answer and Paragraph -->
+                {% if question.question_type in 'short_answer,paragraph' and question.answer_text %}
+                <div class="answer-section">
+                    <div class="answer-label">
+                        <i class="bi bi-check-circle-fill"></i>
+                        Correct Answer:
+                        {% if question.case_sensitive %}
+                            <span class="badge bg-warning text-dark ms-2">
+                                <i class="bi bi-fonts me-1"></i>Case Sensitive
+                            </span>
+                        {% endif %}
+                    </div>
+                    <div class="answer-text">{{ question.answer_text }}</div>
+                </div>
+                {% endif %}
+
+                <!-- Explanation -->
+                {% if question.explanation %}
+                <div class="explanation-section">
+                    <div class="explanation-label">
+                        <i class="bi bi-lightbulb-fill"></i>
+                        Explanation:
+                    </div>
+                    <div class="explanation-text">{{ question.explanation }}</div>
+                </div>
+                {% endif %}
+
+                <!-- Action Buttons -->
+                <div class="action-buttons">
+                    <a href="{% url 'question_edit' question.id %}" class="btn btn-primary">
+                        <i class="bi bi-pencil-fill"></i> Edit Question
+                    </a>
+                    <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#duplicateModal{{ question.id }}">
+                        <i class="bi bi-copy"></i> Duplicate
+                    </button>
+                    <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ question.id }}">
+                        <i class="bi bi-trash-fill"></i> Delete
+                    </button>
+                </div>
+            </div>
+
+            <div class="question-meta">
+                <div class="row">
+                    <div class="col-md-6">
+                        <i class="bi bi-calendar-event me-1"></i>
+                        Created: {{ question.created_at|date:"M d, Y h:i A" }}
+                        {% if question.created_by %}
+                        by {{ question.created_by.get_full_name|default:question.created_by.username }}
+                        {% endif %}
+                    </div>
+                    <div class="col-md-6 text-md-end">
+                        <i class="bi bi-clock-history me-1"></i>
+                        Last Updated: {{ question.updated_at|date:"M d, Y h:i A" }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delete Modal -->
+        <div class="modal fade" id="deleteModal{{ question.id }}" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form method="POST" action="{% url 'question_delete' question.id %}">
+                        {% csrf_token %}
+                        <div class="modal-header bg-danger text-white">
+                            <h5 class="modal-title">
+                                <i class="bi bi-trash-fill me-2"></i>Delete Question
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-danger">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                Are you sure you want to delete this question?
+                            </div>
+                            <p class="mb-0"><strong>Question {{ forloop.counter }}:</strong> {{ question.question_text|truncatewords:20 }}</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                                <i class="bi bi-x-circle me-1"></i>Cancel
+                            </button>
+                            <button type="submit" class="btn btn-danger">
+                                <i class="bi bi-trash-fill me-1"></i>Delete Question
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">
+                <i class="bi bi-question-circle"></i>
+            </div>
+            <h4 class="text-muted">No questions found in this folder</h4>
+            <p class="text-muted">Add questions to this folder to get started</p>
+            <a href="{% url 'question_create' %}?subject={{ folder.subject.id }}&folder={{ folder.id }}" class="btn btn-primary mt-3">
+                <i class="bi bi-plus-circle me-1"></i> Add Your First Question
+            </a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

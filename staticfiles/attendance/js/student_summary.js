@@ -3,6 +3,164 @@
  * Handles checkbox selection, select all/deselect all, and bulk email sending
  */
 
+// Custom modal function for responsive alerts
+function showCustomAlert(title, message, details = null) {
+    // Create modal overlay
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        animation: fadeIn 0.3s ease;
+    `;
+
+    // Create modal box
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+        background: white;
+        border-radius: 16px;
+        padding: 0;
+        max-width: 500px;
+        width: 90%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        animation: slideIn 0.3s ease;
+        overflow: hidden;
+    `;
+
+    // Create header
+    const header = document.createElement('div');
+    header.style.cssText = `
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        padding: 24px;
+        text-align: center;
+    `;
+    
+    const warningIcon = document.createElement('div');
+    warningIcon.innerHTML = '⚠️';
+    warningIcon.style.cssText = `
+        font-size: 48px;
+        margin-bottom: 12px;
+    `;
+    
+    const titleEl = document.createElement('h3');
+    titleEl.textContent = title;
+    titleEl.style.cssText = `
+        color: white;
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+    `;
+    
+    header.appendChild(warningIcon);
+    header.appendChild(titleEl);
+
+    // Create body
+    const body = document.createElement('div');
+    body.style.cssText = `
+        padding: 24px;
+        color: #333;
+        overflow-y: auto;
+        flex: 1;
+    `;
+
+    const messageEl = document.createElement('p');
+    messageEl.textContent = message;
+    messageEl.style.cssText = `
+        font-size: 16px;
+        line-height: 1.6;
+        margin: 0 0 16px 0;
+        color: #555;
+    `;
+    body.appendChild(messageEl);
+
+    // Create footer with button
+    const footer = document.createElement('div');
+    footer.style.cssText = `
+        padding: 0 24px 24px 24px;
+        flex-shrink: 0;
+    `;
+
+    const okButton = document.createElement('button');
+    okButton.textContent = 'OK';
+    okButton.style.cssText = `
+        width: 100%;
+        padding: 14px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    `;
+
+    okButton.onmouseover = () => {
+        okButton.style.transform = 'translateY(-2px)';
+        okButton.style.boxShadow = '0 8px 20px rgba(102, 126, 234, 0.4)';
+    };
+    
+    okButton.onmouseout = () => {
+        okButton.style.transform = 'translateY(0)';
+        okButton.style.boxShadow = 'none';
+    };
+
+    okButton.onclick = () => {
+        overlay.style.animation = 'fadeOut 0.3s ease';
+        setTimeout(() => overlay.remove(), 300);
+    };
+
+    footer.appendChild(okButton);
+
+    // Assemble modal
+    modal.appendChild(header);
+    modal.appendChild(body);
+    modal.appendChild(footer);
+    overlay.appendChild(modal);
+
+    // Add CSS animations
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        @keyframes slideIn {
+            from { transform: translateY(-50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    `;
+    if (!document.querySelector('style[data-custom-alert]')) {
+        style.setAttribute('data-custom-alert', 'true');
+        document.head.appendChild(style);
+    }
+
+    // Add to page
+    document.body.appendChild(overlay);
+
+    // Close on overlay click
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) {
+            overlay.style.animation = 'fadeOut 0.3s ease';
+            setTimeout(() => overlay.remove(), 300);
+        }
+    });
+}
+
 // Update selected count and hidden inputs
 function updateSelectedCount() {
     const checkboxes = document.querySelectorAll('.student-checkbox:checked');
@@ -117,7 +275,7 @@ function hideEmailLoadingModal() {
 function confirmBulkSend() {
     const count = document.querySelectorAll('.student-checkbox:checked').length;
     if (count === 0) {
-        alert('Please select at least one student.');
+        showCustomAlert('Selection Required', 'Please select at least one student.');
         return false;
     }
     

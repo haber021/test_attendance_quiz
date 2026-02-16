@@ -1,0 +1,348 @@
+{% extends 'attendance/base.html' %}
+
+{% block title %}Quiz Results - {{ quiz_attempt.subject.code }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Page Header Styling */
+    .page-header {
+        background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+        border-radius: 12px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        color: white;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+    
+    .page-header h2 {
+        color: white;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+    
+    .page-header .quiz-info {
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.95rem;
+    }
+    
+    /* Summary Cards */
+    .summary-card {
+        border: none;
+        border-radius: 12px;
+        transition: all 0.3s ease;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+        margin-bottom: 1.5rem;
+    }
+    
+    .summary-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .summary-card.score {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: white;
+    }
+    
+    .summary-card.correct {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: white;
+    }
+    
+    .summary-card.wrong {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        color: white;
+    }
+    
+    .summary-card.attempts {
+        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        color: white;
+    }
+    
+    .summary-card .card-body {
+        text-align: center;
+        padding: 1.5rem;
+    }
+    
+    .summary-card .stat-value {
+        font-size: 2.5rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+    }
+    
+    .summary-card .stat-label {
+        font-size: 0.875rem;
+        opacity: 0.9;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    /* Question Card */
+    .question-card {
+        border: none;
+        border-radius: 12px;
+        margin-bottom: 1.5rem;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+    }
+    
+    .question-card:hover {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .question-card.correct {
+        border-left: 5px solid #10b981;
+        background: #f0fdf4;
+    }
+    
+    .question-card.wrong {
+        border-left: 5px solid #ef4444;
+        background: #fef2f2;
+    }
+    
+    .question-card.partial {
+        border-left: 5px solid #f59e0b;
+        background: #fffbeb;
+    }
+    
+    .question-header {
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .question-number {
+        font-weight: 700;
+        font-size: 1.1rem;
+        color: #1e293b;
+    }
+    
+    .question-status {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    .question-body {
+        padding: 1.5rem;
+    }
+    
+    .question-text {
+        font-size: 1.05rem;
+        font-weight: 500;
+        color: #334155;
+        margin-bottom: 1.5rem;
+    }
+    
+    /* Answer Summary */
+    .answer-summary {
+        margin-top: 1.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid #e2e8f0;
+    }
+    
+    .answer-summary .alert {
+        border-radius: 8px;
+        margin-bottom: 0;
+    }
+    
+    /* Question Analysis (for attempt history) */
+    .attempt-history {
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-top: 1rem;
+    }
+    
+    .attempt-item {
+        padding: 0.5rem;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    
+    .attempt-item:last-child {
+        border-bottom: none;
+    }
+    
+    /* Back Button */
+    .back-btn {
+        background: white;
+        color: #8b5cf6;
+        border: 2px solid #8b5cf6;
+        border-radius: 8px;
+        padding: 0.5rem 1.5rem;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+    
+    .back-btn:hover {
+        background: #8b5cf6;
+        color: white;
+    }
+    
+    /* Image Display */
+    .question-image {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        margin: 1rem 0;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    
+    .option-image {
+        max-width: 150px;
+        height: auto;
+        border-radius: 4px;
+        margin-top: 0.5rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <!-- Page Header -->
+    <div class="page-header">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h2><i class="fas fa-clipboard-list me-2"></i>Quiz Results</h2>
+                <p class="quiz-info mb-0">
+                    <i class="fas fa-book"></i> {{ quiz_attempt.subject.code }} - {{ quiz_attempt.subject.name }}
+                    {% if quiz_attempt.folder %}
+                    <span class="ms-3"><i class="fas fa-folder"></i> {{ quiz_attempt.folder.name }}</span>
+                    {% endif %}
+                </p>
+            </div>
+            <a href="{% url 'student_answer_statistics' %}" class="back-btn">
+                <i class="fas fa-arrow-left me-2"></i>Back to Statistics
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="summary-card score">
+                <div class="card-body">
+                    <div class="stat-value">{{ quiz_attempt.highest_score }}</div>
+                    <div class="stat-label">Highest Score</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="summary-card correct">
+                <div class="card-body">
+                    <div class="stat-value">{{ quiz_attempt.correct_answers }}</div>
+                    <div class="stat-label">Correct Answers</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="summary-card wrong">
+                <div class="card-body">
+                    <div class="stat-value">{{ wrong_answers }}</div>
+                    <div class="stat-label">Wrong Answers</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="summary-card attempts">
+                <div class="card-body">
+                    <div class="stat-value">{{ quiz_attempt.attempt_count }}</div>
+                    <div class="stat-label">Total Attempts</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Questions List -->
+    <div class="card" style="border: none; border-radius: 12px; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);">
+        <div class="card-header" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-bottom: 2px solid #e2e8f0;">
+            <h5 class="mb-0"><i class="fas fa-list-alt me-2"></i>Questions & Answers ({{ total_questions }} Questions)</h5>
+        </div>
+        <div class="card-body">
+            {% if questions_with_answers %}
+                {% for item in questions_with_answers %}
+                <div class="question-card {% if item.has_correct %}correct{% elif item.latest_is_correct %}correct{% else %}wrong{% endif %}">
+                    <div class="question-header">
+                        <div class="question-number">
+                            Question {{ forloop.counter }}
+                        </div>
+                        <div class="question-status">
+                            {% if item.has_correct %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-circle me-1"></i>Correct
+                                </span>
+                            {% else %}
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-times-circle me-1"></i>Wrong
+                                </span>
+                            {% endif %}
+                            {% if item.attempt_count > 1 %}
+                                <span class="badge bg-info">
+                                    {{ item.attempt_count }} attempts
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="question-body">
+                        <!-- Question Text -->
+                        <div class="question-text">
+                            {{ item.question.question_text|safe }}
+                        </div>
+                        
+                        <!-- Question Image if exists -->
+                        {% if item.question.question_image %}
+                        <div class="text-center">
+                            <img src="{{ item.question.question_image.url }}" alt="Question Image" class="question-image">
+                        </div>
+                        {% endif %}
+                        
+                        <!-- Answer Summary (Answers Hidden for Security) -->
+                        <div class="answer-summary">
+                            <div class="alert alert-info">
+                                <i class="fas fa-eye-slash me-2"></i>
+                                <strong>Answer details are hidden for security purposes.</strong>
+                                <br>
+                                <small class="text-muted">Only the question status (correct/incorrect) is shown above.</small>
+                            </div>
+                        </div>
+                        
+                        <!-- Attempt History for this question -->
+                        {% if item.sessions|length > 1 %}
+                        <div class="attempt-history">
+                            <strong class="d-block mb-2"><i class="fas fa-history me-1"></i>Your Attempt History:</strong>
+                            {% for session_data in item.sessions %}
+                            <div class="attempt-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="{% if session_data.is_correct %}text-success{% else %}text-danger{% endif %}">
+                                            <i class="fas fa-{% if session_data.is_correct %}check{% else %}times{% endif %}-circle me-1"></i>
+                                            {% if session_data.is_correct %}Correct{% else %}Wrong{% endif %}
+                                        </span>
+                                        <small class="text-muted ms-2">{{ session_data.answered_at|date:"M d, Y H:i:s" }}</small>
+                                    </div>
+                                    {% if session_data.time_taken > 0 %}
+                                    <small class="text-muted">
+                                        <i class="fas fa-clock me-1"></i>{{ session_data.time_taken|floatformat:1 }}s
+                                    </small>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    No questions found for this quiz attempt.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -36,6 +36,8 @@ class SystemSettings(models.Model):
     last_semester_rollover_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp when semester rollover last executed")
     # Admin pagination settings
     questions_per_page = models.IntegerField(default=50, validators=[MinValueValidator(10), MaxValueValidator(500)], help_text="Number of questions to display per page in admin panel")
+    # Quiz/Question settings
+    default_question_points = models.IntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(100)], help_text="Default points for each question (Range: 1-100)")
     
     class Meta:
         verbose_name_plural = "System Settings"
@@ -166,6 +168,7 @@ class Student(models.Model):
     section = models.ForeignKey('Section', on_delete=models.PROTECT, related_name='students', null=True, blank=True, help_text="Student's section (A, B, C, etc.)")
     year = models.CharField(max_length=1, choices=YEAR_CHOICES, default='1', help_text="Student's current year level")
     email = models.EmailField()
+    birthday = models.DateField(null=True, blank=True, help_text="Student's date of birth")
     email_opt_in = models.BooleanField(default=True, help_text="Allow this student to receive email notifications")
     is_regular = models.BooleanField(default=True, help_text="Regular students follow section-based subject filtering. Irregular students can enroll in all available subjects for the semester.")
     adviser = models.ForeignKey(Adviser, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
@@ -345,59 +348,6 @@ class StudentSubject(models.Model):
         unique_together = ['student', 'subject', 'academic_year', 'semester']
         ordering = ['subject__code']
 
-class Question(models.Model):
-    """Educational questions for the Dinosaur Run game, linked to subjects"""
-    QUESTION_TYPE_CHOICES = [
-        ('multiple_choice', 'Multiple Choice'),
-        ('true_false', 'True/False'),
-        ('calculation', 'Calculation'),
-        ('concept', 'Concept Understanding'),
-        ('application', 'Application'),
-    ]
-    
-    DIFFICULTY_CHOICES = [
-        ('easy', 'Easy'),
-        ('medium', 'Medium'),
-        ('hard', 'Hard'),
-    ]
-    
-    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='questions', help_text="Subject this question belongs to")
-    question_type = models.CharField(max_length=20, choices=QUESTION_TYPE_CHOICES, default='multiple_choice', help_text="Type of question")
-    difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='medium', help_text="Difficulty level")
-    question_text = models.TextField(help_text="The question text")
-    option_a = models.CharField(max_length=500, help_text="Option A")
-    option_b = models.CharField(max_length=500, help_text="Option B")
-    option_c = models.CharField(max_length=500, blank=True, help_text="Option C (optional)")
-    option_d = models.CharField(max_length=500, blank=True, help_text="Option D (optional)")
-    correct_answer = models.CharField(max_length=1, choices=[('A', 'A'), ('B', 'B'), ('C', 'C'), ('D', 'D')], help_text="Correct answer option")
-    explanation = models.TextField(blank=True, help_text="Explanation of the correct answer (optional)")
-    is_active = models.BooleanField(default=True, help_text="Whether this question is active and available in games")
-    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_questions')
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    
-    def __str__(self):
-        return f"{self.subject.code} - {self.get_question_type_display()} - {self.question_text[:50]}"
-    
-    def get_options_list(self):
-        """Return options as a list of dictionaries for game use"""
-        options = [
-            {'key': 'A', 'text': self.option_a, 'correct': self.correct_answer == 'A'},
-            {'key': 'B', 'text': self.option_b, 'correct': self.correct_answer == 'B'},
-        ]
-        if self.option_c:
-            options.append({'key': 'C', 'text': self.option_c, 'correct': self.correct_answer == 'C'})
-        if self.option_d:
-            options.append({'key': 'D', 'text': self.option_d, 'correct': self.correct_answer == 'D'})
-        return options
-    
-    class Meta:
-        ordering = ['subject', 'question_type', 'difficulty', 'created_at']
-        indexes = [
-            models.Index(fields=['subject', 'question_type', 'difficulty', 'is_active']),
-        ]
-
-
 class QuestionFolder(models.Model):
     """Folders/Categories for organizing questions (e.g., Quiz 1, Quiz 2, Final Exam)"""
     name = models.CharField(max_length=100, help_text="Folder name (e.g., Quiz 1, Midterm, Final Exam)")
@@ -408,6 +358,7 @@ class QuestionFolder(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True, help_text="Whether this folder is active")
     timer_enabled = models.BooleanField(default=True, help_text="Enable timer for questions in this folder")
+    time_limit_minutes = models.PositiveIntegerField(default=30, help_text="Time limit in minutes for completing the entire quiz (0 = no time limit)")
     show_answer_feedback = models.BooleanField(default=False, help_text="Show correct/incorrect answer feedback immediately")
     max_attempts = models.PositiveIntegerField(default=0, help_text="Maximum number of attempts allowed (0 = unlimited)")
     enable_next_button = models.BooleanField(default=False, help_text="Show Next button to manually navigate between questions (recommended when timer is disabled)")
@@ -425,10 +376,27 @@ class QuestionFolder(models.Model):
         ]
 
 
+def question_image_path(instance, filename):
+    """Generate path for question images"""
+    ext = filename.split('.')[-1].lower()
+    # Use subject code and question ID for organization
+    subject_code = instance.subject.code if instance.subject else 'general'
+    # Generate unique filename
+    random_str = secrets.token_hex(4)
+    timestamp = timezone.now().strftime('%Y%m%d_%H%M%S')
+    filename = f"question_{subject_code}_{timestamp}_{random_str}.{ext}"
+
+    return os.path.join('question_images', filename)
+
+
 class Question(models.Model):
     """Educational questions for the Dinosaur Run game, linked to subjects"""
     QUESTION_TYPE_CHOICES = [
         ('multiple_choice', 'Multiple Choice'),
+        ('checkboxes', 'Checkboxes'),
+        ('dropdown', 'Dropdown'),
+        ('short_answer', 'Short Answer'),
+        ('paragraph', 'Paragraph'),
         ('true_false', 'True/False'),
         ('calculation', 'Calculation'),
         ('concept', 'Concept Understanding'),
@@ -442,15 +410,33 @@ class Question(models.Model):
     ]
     
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='questions', help_text="Subject this question belongs to")
-    folder = models.ForeignKey(QuestionFolder, on_delete=models.SET_NULL, null=True, blank=True, related_name='questions', help_text="Optional folder to organize this question (e.g., Quiz 1, Final Exam)")
+    folder = models.ForeignKey(QuestionFolder, on_delete=models.CASCADE, null=True, blank=True, related_name='questions', help_text="Optional folder to organize this question (e.g., Quiz 1, Final Exam)")
     question_type = models.CharField(max_length=20, choices=QUESTION_TYPE_CHOICES, default='multiple_choice', help_text="Type of question")
     difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='medium', help_text="Difficulty level")
     question_text = models.TextField(help_text="The question text")
-    option_a = models.CharField(max_length=500, help_text="Option A")
-    option_b = models.CharField(max_length=500, help_text="Option B")
+    
+    # For multiple choice, checkboxes, dropdown, and true/false questions
+    option_a = models.CharField(max_length=500, blank=True, help_text="Option A")
+    option_b = models.CharField(max_length=500, blank=True, help_text="Option B")
     option_c = models.CharField(max_length=500, blank=True, help_text="Option C (optional)")
     option_d = models.CharField(max_length=500, blank=True, help_text="Option D (optional)")
-    correct_answer = models.CharField(max_length=1, choices=[('A', 'A'), ('B', 'B'), ('C', 'C'), ('D', 'D')], help_text="Correct answer option")
+    
+    # For single answer questions (multiple choice, dropdown, true/false)
+    correct_answer = models.CharField(max_length=1, choices=[('A', 'A'), ('B', 'B'), ('C', 'C'), ('D', 'D')], blank=True, help_text="Correct answer option (for single answer questions)")
+    
+    # For checkbox questions (multiple correct answers) - stores comma-separated values like "A,C,D"
+    checkbox_answers = models.CharField(max_length=20, blank=True, help_text="Correct answers for checkboxes (comma-separated, e.g., 'A,C,D')")
+    
+    # For short answer and paragraph questions
+    answer_text = models.TextField(blank=True, help_text="Expected answer text for short answer/paragraph questions")
+    case_sensitive = models.BooleanField(default=False, help_text="Whether the answer is case-sensitive (for short answer)")
+
+    # Image field for questions (optional)
+    image = models.ImageField(upload_to=question_image_path, null=True, blank=True, help_text="Optional image for the question (diagram, chart, photo, etc.)")
+
+    # Points for this question
+    points = models.IntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(100)], help_text="Points for this question (1-100)")
+
     explanation = models.TextField(blank=True, help_text="Explanation of the correct answer (optional)")
     is_active = models.BooleanField(default=True, help_text="Whether this question is active and available in games")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_questions')
@@ -463,15 +449,58 @@ class Question(models.Model):
     
     def get_options_list(self):
         """Return options as a list of dictionaries for game use"""
-        options = [
-            {'key': 'A', 'text': self.option_a, 'correct': self.correct_answer == 'A'},
-            {'key': 'B', 'text': self.option_b, 'correct': self.correct_answer == 'B'},
-        ]
-        if self.option_c:
-            options.append({'key': 'C', 'text': self.option_c, 'correct': self.correct_answer == 'C'})
-        if self.option_d:
-            options.append({'key': 'D', 'text': self.option_d, 'correct': self.correct_answer == 'D'})
+        options = []
+        
+        # For checkboxes, get multiple correct answers
+        if self.question_type == 'checkboxes':
+            correct_keys = [ans.strip() for ans in self.checkbox_answers.split(',')] if self.checkbox_answers else []
+            if self.option_a:
+                options.append({'key': 'A', 'text': self.option_a, 'correct': 'A' in correct_keys})
+            if self.option_b:
+                options.append({'key': 'B', 'text': self.option_b, 'correct': 'B' in correct_keys})
+            if self.option_c:
+                options.append({'key': 'C', 'text': self.option_c, 'correct': 'C' in correct_keys})
+            if self.option_d:
+                options.append({'key': 'D', 'text': self.option_d, 'correct': 'D' in correct_keys})
+        # For multiple choice, dropdown, true/false (single answer)
+        elif self.question_type in ['multiple_choice', 'dropdown', 'true_false']:
+            if self.option_a:
+                options.append({'key': 'A', 'text': self.option_a, 'correct': self.correct_answer == 'A'})
+            if self.option_b:
+                options.append({'key': 'B', 'text': self.option_b, 'correct': self.correct_answer == 'B'})
+            if self.option_c:
+                options.append({'key': 'C', 'text': self.option_c, 'correct': self.correct_answer == 'C'})
+            if self.option_d:
+                options.append({'key': 'D', 'text': self.option_d, 'correct': self.correct_answer == 'D'})
+        
         return options
+    
+    def get_correct_answers(self):
+        """Return correct answer(s) based on question type"""
+        if self.question_type == 'checkboxes':
+            return [ans.strip() for ans in self.checkbox_answers.split(',')] if self.checkbox_answers else []
+        elif self.question_type in ['short_answer', 'paragraph']:
+            return self.answer_text
+        else:
+            return self.correct_answer
+    
+    def check_answer(self, user_answer):
+        """Check if the provided answer is correct"""
+        if self.question_type == 'checkboxes':
+            # user_answer should be a list or comma-separated string
+            if isinstance(user_answer, str):
+                user_answer = [ans.strip() for ans in user_answer.split(',')]
+            correct_answers = set(self.get_correct_answers())
+            user_answers = set(user_answer)
+            return correct_answers == user_answers
+        elif self.question_type in ['short_answer', 'paragraph']:
+            if self.case_sensitive:
+                return user_answer.strip() == self.answer_text.strip()
+            else:
+                return user_answer.strip().lower() == self.answer_text.strip().lower()
+        else:
+            # For multiple choice, dropdown, true/false
+            return user_answer == self.correct_answer
     
     class Meta:
         ordering = ['subject', 'folder', 'question_type', 'difficulty', 'created_at']
@@ -492,11 +521,11 @@ def absence_evidence_path(instance, filename):
     student_id = attendance_instance.student.id
     subject_id = attendance_instance.subject.id
     date_str = attendance_instance.date.strftime('%Y-%m-%d')
-    
+
     # Generate a unique filename
     random_str = secrets.token_hex(4)
     filename = f"absence_{student_id}_{subject_id}_{date_str}_{random_str}.{ext}"
-    
+
     return os.path.join('absence_evidence', filename)
 
 
@@ -571,9 +600,18 @@ class Attendance(models.Model):
 
 class AbsenceEvidence(models.Model):
     """Model for multiple evidence files per attendance record"""
+    EVIDENCE_STATUS_CHOICES = (
+        ('pending', 'Pending Review'),
+        ('approved', 'Approved'),
+        ('declined', 'Declined'),
+    )
+
     attendance = models.ForeignKey(Attendance, on_delete=models.CASCADE, related_name='evidences')
     file = models.FileField(upload_to=absence_evidence_path, help_text="Evidence file (image or document)")
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=EVIDENCE_STATUS_CHOICES, default='pending')
+    declined_at = models.DateTimeField(null=True, blank=True)
+    declined_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='declined_evidences')
 
     class Meta:
         ordering = ['uploaded_at']
@@ -958,3 +996,142 @@ class QuizViolation(models.Model):
     def __str__(self):
         subject_str = f" - {self.subject.code}" if self.subject else ""
         return f"{self.student.name}{subject_str} - {self.get_violation_type_display()} (Count: {self.violation_count}) - {self.timestamp.strftime('%Y-%m-%d %H:%M')}"
+
+
+class UserActiveSession(models.Model):
+    """Track active user sessions for single sign-on enforcement"""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='active_sessions')
+    session_key = models.CharField(max_length=40, unique=True, help_text="Django session key")
+    ip_address = models.GenericIPAddressField(null=True, blank=True, help_text="IP address of the session")
+    user_agent = models.TextField(blank=True, default='', help_text="Browser/device information")
+    login_at = models.DateTimeField(auto_now_add=True, help_text="When the user logged in")
+    last_activity = models.DateTimeField(auto_now=True, help_text="Last activity timestamp")
+    is_active = models.BooleanField(default=True, help_text="Whether session is currently active")
+    
+    class Meta:
+        ordering = ['-login_at']
+        verbose_name = 'Active User Session'
+        verbose_name_plural = 'Active User Sessions'
+        indexes = [
+            models.Index(fields=['user', 'is_active']),
+            models.Index(fields=['session_key']),
+            models.Index(fields=['last_activity']),
+        ]
+    
+    def __str__(self):
+        username = self.user.username
+        return f"{username} - Session {self.session_key[:8]}... (Active: {self.is_active})"
+
+
+class CrossDeviceQuizState(models.Model):
+    """
+    Store quiz state for cross-device continuity.
+    Allows students to continue quiz from laptop, mobile, or any device.
+    """
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='quiz_states')
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='quiz_states')
+    folder = models.ForeignKey(QuestionFolder, on_delete=models.CASCADE, null=True, blank=True, related_name='quiz_states')
+    
+    # Unique identifier (not tied to browser session)
+    state_key = models.CharField(max_length=100, unique=True, help_text="Unique state key for this quiz attempt")
+    
+    # Quiz state data
+    current_question_index = models.IntegerField(default=0, help_text="Current question number (0-based)")
+    question_bank = models.JSONField(help_text="All questions in this quiz attempt")
+    used_question_ids = models.JSONField(default=list, help_text="Question IDs already shown")
+    answers_data = models.JSONField(default=dict, help_text="Student's answers {question_id: selected_choice}")
+    
+    # Score tracking
+    current_score = models.IntegerField(default=0, help_text="Current score")
+    correct_count = models.IntegerField(default=0, help_text="Number of correct answers")
+    wrong_count = models.IntegerField(default=0, help_text="Number of wrong answers")
+    
+    # Timer state
+    time_started = models.DateTimeField(auto_now_add=True, help_text="When quiz was started")
+    time_remaining_seconds = models.IntegerField(null=True, blank=True, help_text="Remaining time in seconds")
+    last_updated = models.DateTimeField(auto_now=True, help_text="Last time state was updated")
+    
+    # Device tracking (for debugging)
+    last_device_info = models.TextField(blank=True, default='', help_text="Last device used (user agent)")
+    last_ip_address = models.GenericIPAddressField(null=True, blank=True, help_text="Last IP address")
+    
+    # Status
+    is_completed = models.BooleanField(default=False, help_text="Whether quiz is completed")
+    is_active = models.BooleanField(default=True, help_text="Whether this state is active (not expired)")
+    expires_at = models.DateTimeField(help_text="When this state expires")
+    
+    class Meta:
+        ordering = ['-last_updated']
+        verbose_name = 'Cross-Device Quiz State'
+        verbose_name_plural = 'Cross-Device Quiz States'
+        indexes = [
+            models.Index(fields=['student', 'subject', 'is_active']),
+            models.Index(fields=['state_key']),
+            models.Index(fields=['is_completed', 'is_active']),
+            models.Index(fields=['expires_at']),
+        ]
+        # One active quiz per student per subject/folder
+        unique_together = [['student', 'subject', 'folder', 'is_active']]
+    
+    def __str__(self):
+        folder_name = self.folder.name if self.folder else "All Questions"
+        status = "Completed" if self.is_completed else f"In Progress ({self.current_question_index + 1}/{len(self.question_bank)})"
+        return f"{self.student.name} - {self.subject.code} - {folder_name} - {status}"
+    
+    def is_expired(self):
+        """Check if quiz state has expired"""
+        return timezone.now() > self.expires_at
+    
+    def get_progress_percentage(self):
+        """Calculate completion percentage"""
+        if not self.question_bank:
+            return 0
+        return int((self.current_question_index / len(self.question_bank)) * 100)
+
+
+class StudentQuestionOrder(models.Model):
+    """Store shuffled question order for each student per folder"""
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='question_orders')
+    folder = models.ForeignKey(QuestionFolder, on_delete=models.CASCADE, related_name='student_orders')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='student_positions')
+    position = models.PositiveIntegerField(help_text="Position of this question in the student's quiz")
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['folder', 'student', 'position']
+        unique_together = [['student', 'folder', 'question'], ['student', 'folder', 'position']]
+        indexes = [
+            models.Index(fields=['student', 'folder', 'position']),
+        ]
+    
+    def __str__(self):
+        return f"{self.student.name} - {self.folder.name} - Q{self.position}: {self.question.question_text[:30]}"
+
+
+class BirthdayMessage(models.Model):
+    """Store birthday messages from classmates"""
+    from_student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='birthday_messages_sent')
+    to_student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='birthday_messages_received')
+    message = models.TextField(max_length=500, help_text="Birthday message (max 500 characters)")
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_anonymous = models.BooleanField(default=False, help_text="Whether to hide sender's name")
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Birthday Message'
+        verbose_name_plural = 'Birthday Messages'
+        indexes = [
+            models.Index(fields=['to_student', '-created_at']),
+            models.Index(fields=['from_student', '-created_at']),
+            models.Index(fields=['to_student', 'created_at']),
+        ]
+
+    def __str__(self):
+        sender_name = "Anonymous" if self.is_anonymous else self.from_student.name
+        return f"{sender_name} → {self.to_student.name}: {self.message[:50]}"
+
+    def get_sender_name(self):
+        """Get sender name, respecting anonymous setting"""
+        if self.is_anonymous:
+            return "🎉 A Secret Admirer"
+        return self.from_student.name

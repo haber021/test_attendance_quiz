@@ -46,7 +46,7 @@ except Exception:
 
 from .models import (
     Student, Subject, Attendance, SystemSettings,
-    StudentSubject, EmailLog, SubjectSchedule, EnrollmentRequest, Adviser, Course, Instructor, Section, PasswordResetToken, AbsenceEvidence, FeatureSuggestion, Question, GameSession, QuestionFolder, QuizAttempt, QuizViolation
+    StudentSubject, EmailLog, SubjectSchedule, EnrollmentRequest, Adviser, Course, Instructor, Section, PasswordResetToken, AbsenceEvidence, FeatureSuggestion, Question, GameSession, QuestionFolder, QuizAttempt, QuizViolation, UserActiveSession, CrossDeviceQuizState, StudentQuestionOrder, BirthdayMessage
 )
 from .models import CalendarEvent
 from .forms import FeatureSuggestionForm
@@ -73,6 +73,97 @@ def get_cached_settings():
 def invalidate_settings_cache():
     """Invalidate SystemSettings cache when settings are updated"""
     cache.delete(SETTINGS_CACHE_KEY)
+
+
+def get_client_ip(request):
+    """Get client IP address from request"""
+    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+    if x_forwarded_for:
+        ip = x_forwarded_for.split(',')[0]
+    else:
+        ip = request.META.get('REMOTE_ADDR')
+    return ip
+
+
+def invalidate_previous_sessions(user, current_session_key=None):
+    """
+    Invalidate all previous active sessions for a user.
+    This enforces single sign-on - only one active session per user.
+    
+    Args:
+        user: The User object
+        current_session_key: The current session key to keep active (optional)
+    """
+    try:
+        # Get all active sessions for this user
+        active_sessions = UserActiveSession.objects.filter(
+            user=user,
+            is_active=True
+        )
+        
+        # Exclude the current session if provided
+        if current_session_key:
+            active_sessions = active_sessions.exclude(session_key=current_session_key)
+        
+        # Invalidate each session
+        for user_session in active_sessions:
+            try:
+                # Delete the Django session
+                session = Session.objects.filter(session_key=user_session.session_key).first()
+                if session:
+                    session.delete()
+                    logger.info(f"Deleted previous session {user_session.session_key} for user {user.username}")
+                
+                # Mark user session as inactive
+                user_session.is_active = False
+                user_session.save()
+            except Exception as e:
+                logger.error(f"Error invalidating session {user_session.session_key}: {str(e)}")
+        
+        logger.info(f"Invalidated {active_sessions.count()} previous session(s) for user {user.username}")
+    except Exception as e:
+        logger.error(f"Error in invalidate_previous_sessions for user {user.username}: {str(e)}")
+
+
+def create_user_session(request, user):
+    """
+    Create a new UserActiveSession record for tracking.
+    
+    Args:
+        request: The HTTP request object
+        user: The User object
+    """
+    try:
+        # Get session key
+        session_key = request.session.session_key
+        
+        # Ensure session key exists
+        if not session_key:
+            request.session.create()
+            session_key = request.session.session_key
+        
+        # Get client information
+        ip_address = get_client_ip(request)
+        user_agent = request.META.get('HTTP_USER_AGENT', '')[:500]  # Limit length
+        
+        # Create or update the session record
+        user_session, created = UserActiveSession.objects.update_or_create(
+            session_key=session_key,
+            defaults={
+                'user': user,
+                'ip_address': ip_address,
+                'user_agent': user_agent,
+                'is_active': True,
+            }
+        )
+        
+        action = "Created" if created else "Updated"
+        logger.info(f"{action} active session for user {user.username} with key {session_key[:8]}...")
+        
+        return user_session
+    except Exception as e:
+        logger.error(f"Error creating user session for {user.username}: {str(e)}")
+        return None
 
 
 def get_active_year_label(request=None):
@@ -638,8 +729,16 @@ def login_view(request):
                 pass
         
         if user is not None:
+            # SINGLE SIGN-ON ENFORCEMENT:
+            # Invalidate all previous sessions for this user
+            invalidate_previous_sessions(user)
+            
             # Allow login
             login(request, user)
+            
+            # Create new session tracking record
+            create_user_session(request, user)
+            
             # Check if user is a student and redirect accordingly
             if hasattr(user, 'student_profile'):
                 messages.success(request, f"Welcome, {user.student_profile.name}!")
@@ -669,6 +768,18 @@ def login_view(request):
 
 @login_required
 def logout_view(request):
+    # Mark session as inactive before logging out
+    try:
+        session_key = request.session.session_key
+        if session_key:
+            UserActiveSession.objects.filter(
+                session_key=session_key,
+                is_active=True
+            ).update(is_active=False)
+            logger.info(f"Marked session {session_key[:8]}... as inactive for user {request.user.username}")
+    except Exception as e:
+        logger.error(f"Error marking session inactive during logout: {str(e)}")
+    
     logout(request)
     messages.info(request, "You have been logged out successfully.")
     return redirect('login')
@@ -998,6 +1109,7 @@ def student_list(request):
                         student=student,
                         subject=ss.subject,
                         date=today,
+                        schedule=None,
                         defaults={
                             'time_in': None,
                             'status': 'ABSENT',
@@ -1179,6 +1291,7 @@ def student_list(request):
                             student=student,
                             subject=subject,
                             date=today,
+                            schedule=None,
                             defaults=defaults
                         )
                         absent_count += 1
@@ -1189,6 +1302,7 @@ def student_list(request):
                             student=student,
                             subject=subject,
                             date=today,
+                            schedule=None,
                             defaults=defaults
                         )
                         present_count += 1
@@ -1197,16 +1311,34 @@ def student_list(request):
                         existing_attendance = Attendance.objects.filter(
                             student=student,
                             subject=subject,
-                            date=today
+                            date=today,
+                            schedule__isnull=True
                         ).first()
                         
                         # Determine actual status based on whether student timed in
                         if existing_attendance and existing_attendance.time_in:
                             # Student has timed in - mark as PRESENT
-                            defaults = {'status': 'PRESENT'}
-                            # Keep existing time_in and time_out
+                            defaults = {
+                                'status': 'PRESENT',
+                                'time_in': existing_attendance.time_in  # Preserve original time_in
+                            }
+                            
+                            # Auto-apply time_out if class/schedule has ended
                             if existing_attendance.time_out:
+                                # Already has time_out, preserve it
                                 defaults['time_out'] = existing_attendance.time_out
+                            else:
+                                # No time_out yet - check if we should auto-set based on schedule
+                                auto_timeout = None
+                                if selected_schedule and now_time >= selected_schedule.time_end:
+                                    auto_timeout = selected_schedule.time_end
+                                elif getattr(subject, 'schedule_time_start', None) and getattr(subject, 'schedule_time_end', None):
+                                    if now_time >= subject.schedule_time_end:
+                                        auto_timeout = subject.schedule_time_end
+                                
+                                if auto_timeout:
+                                    defaults['time_out'] = auto_timeout
+                            
                             present_count += 1
                         else:
                             # Student did NOT time in - mark as ABSENT
@@ -1220,6 +1352,7 @@ def student_list(request):
                             student=student,
                             subject=subject,
                             date=today,
+                            schedule=None,
                             defaults=defaults
                         )
 
@@ -3831,6 +3964,7 @@ def attendance_logs(request):
                     student=student,
                     subject_id=subject_id_int,
                     date=filter_date,
+                    schedule=None,
                     defaults={'status': 'ABSENT'}
                 )
                 # Check and send warning email if attendance was just created as ABSENT
@@ -4627,6 +4761,7 @@ def settings_view(request):
             late_attendance = request.POST.get('late_attendance_minutes', '60')
             timeout_before = request.POST.get('timeout_before_minutes', '15')
             questions_per_page = request.POST.get('questions_per_page', '50')
+            default_question_points = request.POST.get('default_question_points', '1')
             
             settings.grace_period_minutes = int(grace_period) if grace_period else 15
             settings.late_threshold_minutes = int(late_threshold) if late_threshold else 30
@@ -4637,6 +4772,7 @@ def settings_view(request):
             settings.late_attendance_minutes = int(late_attendance) if late_attendance else 60
             settings.timeout_before_minutes = int(timeout_before) if timeout_before else 15
             settings.questions_per_page = int(questions_per_page) if questions_per_page else 50
+            settings.default_question_points = int(default_question_points) if default_question_points else 1
             
             # Validate percentage range
             if settings.absent_threshold_percent < 0 or settings.absent_threshold_percent > 100:
@@ -4676,6 +4812,10 @@ def settings_view(request):
                 messages.error(request, "Questions per page must be between 10 and 500.")
                 return render(request, 'attendance/settings.html', {'settings': settings})
             
+            if settings.default_question_points < 1 or settings.default_question_points > 100:
+                messages.error(request, "Default question points must be between 1 and 100.")
+                return render(request, 'attendance/settings.html', {'settings': settings})
+            
             # Parse boolean fields
             settings.email_notifications_enabled = request.POST.get('email_notifications_enabled') == 'on'
             settings.auto_send_reports = request.POST.get('auto_send_reports') == 'on'
@@ -4703,6 +4843,46 @@ def settings_view(request):
             traceback.print_exc()
     
     return render(request, 'attendance/settings.html', {'settings': settings})
+
+@login_required
+@user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
+@require_http_methods(["POST"])
+def update_default_points(request):
+    """AJAX endpoint to update default question points"""
+    try:
+        new_points = int(request.POST.get('default_question_points', 1))
+        
+        # Validate range
+        if new_points < 1 or new_points > 100:
+            return JsonResponse({
+                'success': False,
+                'error': 'Points must be between 1 and 100'
+            })
+        
+        # Get or create settings
+        settings = SystemSettings.get_settings()
+        settings.default_question_points = new_points
+        settings.save()
+        
+        # Invalidate cache
+        invalidate_settings_cache()
+        
+        return JsonResponse({
+            'success': True,
+            'message': f'Default points updated to {new_points}',
+            'new_points': new_points
+        })
+        
+    except ValueError:
+        return JsonResponse({
+            'success': False,
+            'error': 'Invalid points value'
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        })
 
 @login_required
 @require_http_methods(["POST"])
@@ -5186,6 +5366,7 @@ def student_register(request):
         middle_name = request.POST.get('middle_name', '').strip()
         last_name = request.POST.get('last_name', '').strip()
         email = request.POST.get('email', '').strip().lower()  # Normalize email to lowercase
+        birthday = request.POST.get('birthday', '').strip()  # Get birthday field
         course_id = request.POST.get('course', '').strip()
         section_id = request.POST.get('section', '').strip()
         year = request.POST.get('year', '1').strip()
@@ -5229,7 +5410,11 @@ def student_register(request):
             # Check if email exists in Student table (case-insensitive)
             if Student.objects.filter(email__iexact=email).exists():
                 errors.append("This email is already registered.")
-        
+
+        # Validate birthday
+        if not birthday:
+            errors.append("Date of birth is required.")
+
         # Validate and get course object
         course_obj = None
         if not course_id:
@@ -5308,6 +5493,7 @@ def student_register(request):
                         student_id=student_id if student_id else None,  # Save student_id if provided
                         name=name,
                         email=email,  # Email is already normalized
+                        birthday=birthday,  # Birthday is required and validated
                         course=course_obj,
                         section=section_obj,  # Section is required
                         year=year,
@@ -5388,7 +5574,17 @@ def student_login(request):
                 if student.user:
                     # Log in the student using their linked user account
                     user = student.user
+                    
+                    # SINGLE SIGN-ON ENFORCEMENT:
+                    # Invalidate all previous sessions for this user
+                    invalidate_previous_sessions(user)
+                    
+                    # Log in the user
                     login(request, user)
+                    
+                    # Create new session tracking record
+                    create_user_session(request, user)
+                    
                     messages.success(request, f"Welcome, {student.name}!")
                     return redirect('student_history')
                 else:
@@ -5424,8 +5620,16 @@ def student_login(request):
                         student.user = user
                         student.save()
                         
+                        # SINGLE SIGN-ON ENFORCEMENT:
+                        # Invalidate all previous sessions for this user
+                        invalidate_previous_sessions(user)
+                        
                         # Log in the student
                         login(request, user)
+                        
+                        # Create new session tracking record
+                        create_user_session(request, user)
+                        
                         messages.success(request, f"Welcome, {student.name}!")
                         return redirect('student_history')
                     except Exception as e:
@@ -5714,6 +5918,7 @@ def student_dashboard(request):
         'next_month': next_month,
         'next_year': next_year,
         'year_range': year_range,
+        'birthday_message_count': BirthdayMessage.objects.filter(to_student=student).count(),
     }
     return render(request, 'attendance/student_dashboard.html', context)
 
@@ -5757,23 +5962,80 @@ def student_absences(request):
             if reason:
                 absence.reason = reason
 
-            # Handle multiple evidence files
+            # Handle multiple evidence files with validation and duplicate prevention
             if evidence_files:
+                uploaded_count = 0
+                skipped_count = 0
+                error_count = 0
+                allowed_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'heic', 'webp']
+                max_file_size = 10 * 1024 * 1024  # 10MB limit
+                
+                # Get existing file hashes to prevent duplicates
+                import hashlib
+                existing_evidences = absence.evidences.all()
+                existing_hashes = set()
+                
+                for existing in existing_evidences:
+                    try:
+                        existing.file.seek(0)
+                        file_hash = hashlib.md5(existing.file.read()).hexdigest()
+                        existing_hashes.add(file_hash)
+                    except Exception:
+                        pass
+                
                 for evidence_file in evidence_files:
-                    # You might want to add validation for file size and type here
-                    AbsenceEvidence.objects.create(
-                        attendance=absence,
-                        file=evidence_file
-                    )
+                    # Validate file extension
+                    file_ext = evidence_file.name.split('.')[-1].lower()
+                    if file_ext not in allowed_extensions:
+                        error_count += 1
+                        messages.warning(request, f"File '{evidence_file.name}' has an unsupported format. Allowed: {', '.join(allowed_extensions)}")
+                        continue
+                    
+                    # Validate file size
+                    if evidence_file.size > max_file_size:
+                        error_count += 1
+                        messages.warning(request, f"File '{evidence_file.name}' is too large. Maximum size is 10MB.")
+                        continue
+                    
+                    # Check for duplicates using file hash
+                    try:
+                        evidence_file.seek(0)
+                        file_hash = hashlib.md5(evidence_file.read()).hexdigest()
+                        evidence_file.seek(0)  # Reset file pointer
+                        
+                        if file_hash in existing_hashes:
+                            skipped_count += 1
+                            continue
+                        
+                        # Create the evidence record
+                        AbsenceEvidence.objects.create(
+                            attendance=absence,
+                            file=evidence_file
+                        )
+                        existing_hashes.add(file_hash)
+                        uploaded_count += 1
+                    except Exception as e:
+                        error_count += 1
+                        messages.error(request, f"Error uploading '{evidence_file.name}': {str(e)}")
+                
+                # Provide feedback on upload results
+                if uploaded_count > 0:
+                    messages.success(request, f"Successfully uploaded {uploaded_count} file{'s' if uploaded_count > 1 else ''}.")
+                if skipped_count > 0:
+                    messages.info(request, f"{skipped_count} duplicate file{'s' if skipped_count > 1 else ''} skipped.")
 
-            if reason or evidence_files:
+            if reason or (evidence_files and uploaded_count > 0):
                 absence.save()
-                messages.success(request, "Your absence justification has been submitted successfully.")
+                if not evidence_files:
+                    messages.success(request, "Your absence justification has been submitted successfully.")
             else:
-                messages.warning(request, "Please provide a reason or upload an evidence file.")
+                if not reason and not evidence_files:
+                    messages.warning(request, "Please provide a reason or upload an evidence file.")
 
         except (Attendance.DoesNotExist, ValueError):
             messages.error(request, "Invalid absence record.")
+        except Exception as e:
+            messages.error(request, f"An error occurred: {str(e)}")
         
         # Redirect back to the same page, preserving filters
         query_params = request.GET.urlencode()
@@ -5831,6 +6093,107 @@ def student_absences(request):
         'date_to': date_to,
     }
     return render(request, 'attendance/student_absences.html', context)
+
+@login_required
+def student_justify_absence(request, attendance_id):
+    """Handle justification submission for a specific absence."""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        messages.error(request, "Student profile not found. Please contact administrator.")
+        return redirect('student_login')
+    
+    if request.method != 'POST':
+        messages.error(request, "Invalid request method.")
+        return redirect('student_absences')
+    
+    try:
+        # Get the absence record and ensure it belongs to the logged-in student
+        absence = Attendance.objects.get(id=attendance_id, student=student, status='ABSENT')
+        
+        reason = request.POST.get('reason', '').strip()
+        evidence_files = request.FILES.getlist('evidences')
+        
+        if not reason and not evidence_files:
+            messages.warning(request, "Please provide a reason or upload evidence files.")
+            return redirect('student_absences')
+        
+        # Update the reason
+        if reason:
+            absence.reason = reason
+            absence.save()
+        
+        # Handle evidence files
+        if evidence_files:
+            uploaded_count = 0
+            skipped_count = 0
+            error_count = 0
+            allowed_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'heic', 'webp', 'gif']
+            max_file_size = 10 * 1024 * 1024  # 10MB limit
+            
+            # Get existing file hashes to prevent duplicates
+            import hashlib
+            existing_evidences = absence.evidences.all()
+            existing_hashes = set()
+            
+            for existing in existing_evidences:
+                try:
+                    existing.file.seek(0)
+                    file_hash = hashlib.md5(existing.file.read()).hexdigest()
+                    existing_hashes.add(file_hash)
+                except Exception:
+                    pass
+            
+            for evidence_file in evidence_files:
+                # Validate file extension
+                file_ext = evidence_file.name.split('.')[-1].lower()
+                if file_ext not in allowed_extensions:
+                    error_count += 1
+                    messages.warning(request, f"File '{evidence_file.name}' has an unsupported format. Allowed: {', '.join(allowed_extensions)}")
+                    continue
+                
+                # Validate file size
+                if evidence_file.size > max_file_size:
+                    error_count += 1
+                    messages.warning(request, f"File '{evidence_file.name}' is too large. Maximum size is 10MB.")
+                    continue
+                
+                # Check for duplicates using file hash
+                try:
+                    evidence_file.seek(0)
+                    file_hash = hashlib.md5(evidence_file.read()).hexdigest()
+                    evidence_file.seek(0)  # Reset file pointer
+                    
+                    if file_hash in existing_hashes:
+                        skipped_count += 1
+                        continue
+                    
+                    # Create the evidence record
+                    AbsenceEvidence.objects.create(
+                        attendance=absence,
+                        file=evidence_file
+                    )
+                    existing_hashes.add(file_hash)
+                    uploaded_count += 1
+                except Exception as e:
+                    error_count += 1
+                    messages.error(request, f"Error uploading '{evidence_file.name}': {str(e)}")
+            
+            # Provide feedback on upload results
+            if uploaded_count > 0:
+                messages.success(request, f"Successfully uploaded {uploaded_count} evidence file{'s' if uploaded_count > 1 else ''}.")
+            if skipped_count > 0:
+                messages.info(request, f"{skipped_count} duplicate file{'s' if skipped_count > 1 else ''} skipped.")
+        
+        if reason or (evidence_files and uploaded_count > 0):
+            messages.success(request, "Your absence justification has been submitted successfully!")
+        
+    except Attendance.DoesNotExist:
+        messages.error(request, "Absence record not found or you don't have permission to justify it.")
+    except Exception as e:
+        messages.error(request, f"An error occurred: {str(e)}")
+    
+    return redirect('student_absences')
 
 @login_required
 def student_enroll_subjects(request):
@@ -6265,16 +6628,24 @@ def dino_game(request):
         is_active=True
     ).order_by('code')
 
-    # Build lightweight subject list for the lobby (id + name + code + semester)
-    subject_categories = [
-        {
-            'id': subject.id,
-            'code': subject.code,
-            'name': subject.name,
-            'semester': subject.semester,
-        }
-        for subject in enrolled_subjects
-    ]
+    # Build lightweight subject list for the lobby with quiz counts
+    subject_categories = []
+    for subject in enrolled_subjects:
+        # Count available questions for this subject
+        quiz_count = Question.objects.filter(
+            subject=subject,
+            is_active=True
+        ).count()
+        
+        # Only include subjects with available quizzes
+        if quiz_count > 0:
+            subject_categories.append({
+                'id': subject.id,
+                'code': subject.code,
+                'name': subject.name,
+                'semester': subject.semester,
+                'quiz_count': quiz_count,
+            })
 
     # Get folders only for enrolled subjects
     folders = QuestionFolder.objects.filter(
@@ -6286,6 +6657,9 @@ def dino_game(request):
     # Build folders data with attempts remaining
     folders_data = []
     for folder in folders:
+        # Count quiz questions in this folder
+        quiz_count = folder.questions.filter(is_active=True).count()
+        
         # Calculate attempts remaining for this folder
         attempts_remaining = None
         if folder.max_attempts > 0:
@@ -6306,10 +6680,12 @@ def dino_game(request):
             'subject_code': folder.subject.code,
             'description': folder.description,
             'timer_enabled': folder.timer_enabled,
+            'time_limit_minutes': folder.time_limit_minutes,
             'show_answer_feedback': folder.show_answer_feedback,
             'enable_next_button': folder.enable_next_button,
             'max_attempts': folder.max_attempts,
             'attempts_remaining': attempts_remaining,
+            'quiz_count': quiz_count,
         })
 
     # Get available question types from Question model with labels
@@ -6399,6 +6775,7 @@ def dino_game_questions_api(request):
     
     # Get folder settings or use defaults
     timer_enabled = folder.timer_enabled if folder else True
+    time_limit_minutes = folder.time_limit_minutes if folder else 30
     show_answer_feedback = folder.show_answer_feedback if folder else False
     enable_next_button = getattr(folder, 'enable_next_button', False) if folder else False
     
@@ -6406,18 +6783,23 @@ def dino_game_questions_api(request):
         # Convert to game format - each question appears only once
         questions_data = []
         for q in questions:
-            questions_data.append({
+            question_dict = {
                 'id': q.id,
                 'subjectLabel': q.subject.code,
                 'question': q.question_text,
                 'options': q.get_options_list(),
-            })
+            }
+            # Add image URL if available
+            if q.image:
+                question_dict['image'] = q.image.url
+            questions_data.append(question_dict)
         
         return JsonResponse({
             'questions': questions_data,
             'count': len(questions_data),
             'max_questions': len(questions_data),  # Tell frontend the actual max
             'timer_enabled': timer_enabled,
+            'time_limit_minutes': time_limit_minutes,
             'show_answer_feedback': show_answer_feedback,
             'enable_next_button': enable_next_button,  # For manual navigation
         })
@@ -6429,6 +6811,7 @@ def dino_game_questions_api(request):
             'count': 0,
             'max_questions': 0,
             'timer_enabled': timer_enabled,
+            'time_limit_minutes': time_limit_minutes,
             'show_answer_feedback': show_answer_feedback,
             'enable_next_button': enable_next_button,
         }, status=404)
@@ -6720,6 +7103,214 @@ def save_quiz_session(request):
 
 @login_required
 @require_http_methods(["POST"])
+def save_cross_device_quiz_state(request):
+    """
+    Save quiz state for cross-device continuity.
+    Allows student to continue quiz from any device (laptop, mobile, etc.)
+    """
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        data = json.loads(request.body)
+        subject_id = data.get('subject_id')
+        folder_id = data.get('folder_id')
+        state_key = data.get('state_key')
+        
+        if not subject_id or not state_key:
+            return JsonResponse({'error': 'subject_id and state_key are required'}, status=400)
+        
+        # Get subject
+        try:
+            subject = Subject.objects.get(id=subject_id)
+        except Subject.DoesNotExist:
+            return JsonResponse({'error': 'Subject not found'}, status=404)
+        
+        # Get folder if provided
+        folder = None
+        if folder_id:
+            try:
+                folder = QuestionFolder.objects.get(id=folder_id)
+            except (ValueError, QuestionFolder.DoesNotExist):
+                pass
+        
+        # Get device info
+        user_agent = request.META.get('HTTP_USER_AGENT', '')[:500]
+        ip_address = get_client_ip(request)
+        
+        # Set expiration (24 hours from now)
+        expires_at = timezone.now() + timezone.timedelta(hours=24)
+        
+        # Update or create quiz state
+        quiz_state, created = CrossDeviceQuizState.objects.update_or_create(
+            student=student,
+            subject=subject,
+            folder=folder,
+            state_key=state_key,
+            defaults={
+                'current_question_index': data.get('current_question_index', 0),
+                'question_bank': data.get('question_bank', []),
+                'used_question_ids': data.get('used_question_ids', []),
+                'answers_data': data.get('answers_data', {}),
+                'current_score': data.get('current_score', 0),
+                'correct_count': data.get('correct_count', 0),
+                'wrong_count': data.get('wrong_count', 0),
+                'time_remaining_seconds': data.get('time_remaining_seconds'),
+                'last_device_info': user_agent,
+                'last_ip_address': ip_address,
+                'is_completed': data.get('is_completed', False),
+                'is_active': True,
+                'expires_at': expires_at,
+            }
+        )
+        
+        action = "created" if created else "updated"
+        logger.info(f"Quiz state {action} for {student.name} - {subject.code} (key: {state_key})")
+        
+        return JsonResponse({
+            'success': True,
+            'message': f'Quiz state saved successfully (from {ip_address})',
+            'state_key': state_key,
+            'action': action,
+            'progress': quiz_state.get_progress_percentage(),
+        })
+        
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        logger.error(f"Error saving cross-device quiz state: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to save quiz state'}, status=500)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def load_cross_device_quiz_state(request):
+    """
+    Load quiz state for cross-device continuity.
+    Returns the saved state so student can continue from where they left off.
+    """
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        if request.method == 'POST':
+            data = json.loads(request.body)
+            state_key = data.get('state_key')
+        else:
+            state_key = request.GET.get('state_key')
+        
+        subject_id = request.POST.get('subject_id') or request.GET.get('subject_id')
+        folder_id = request.POST.get('folder_id') or request.GET.get('folder_id')
+        
+        if not state_key:
+            return JsonResponse({'error': 'state_key is required'}, status=400)
+        
+        # Try to load by state_key
+        try:
+            quiz_state = CrossDeviceQuizState.objects.get(
+                student=student,
+                state_key=state_key,
+                is_active=True
+            )
+            
+            # Check if expired
+            if quiz_state.is_expired():
+                quiz_state.is_active = False
+                quiz_state.save()
+                return JsonResponse({
+                    'success': False,
+                    'message': 'Quiz state has expired',
+                    'expired': True
+                })
+            
+            # Update last device info
+            user_agent = request.META.get('HTTP_USER_AGENT', '')[:500]
+            ip_address = get_client_ip(request)
+            quiz_state.last_device_info = user_agent
+            quiz_state.last_ip_address = ip_address
+            quiz_state.save(update_fields=['last_device_info', 'last_ip_address', 'last_updated'])
+            
+            return JsonResponse({
+                'success': True,
+                'message': 'Quiz state loaded successfully',
+                'state': {
+                    'state_key': quiz_state.state_key,
+                    'current_question_index': quiz_state.current_question_index,
+                    'question_bank': quiz_state.question_bank,
+                    'used_question_ids': quiz_state.used_question_ids,
+                    'answers_data': quiz_state.answers_data,
+                    'current_score': quiz_state.current_score,
+                    'correct_count': quiz_state.correct_count,
+                    'wrong_count': quiz_state.wrong_count,
+                    'time_remaining_seconds': quiz_state.time_remaining_seconds,
+                    'is_completed': quiz_state.is_completed,
+                    'progress': quiz_state.get_progress_percentage(),
+                    'time_started': quiz_state.time_started.isoformat(),
+                    'last_updated': quiz_state.last_updated.isoformat(),
+                }
+            })
+            
+        except CrossDeviceQuizState.DoesNotExist:
+            # No saved state found
+            return JsonResponse({
+                'success': False,
+                'message': 'No saved quiz state found',
+                'state': None
+            })
+        
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        logger.error(f"Error loading cross-device quiz state: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to load quiz state'}, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def complete_cross_device_quiz(request):
+    """Mark quiz as completed and deactivate the state"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'error': 'Student profile not found'}, status=403)
+    
+    try:
+        data = json.loads(request.body)
+        state_key = data.get('state_key')
+        
+        if not state_key:
+            return JsonResponse({'error': 'state_key is required'}, status=400)
+        
+        quiz_state = CrossDeviceQuizState.objects.get(
+            student=student,
+            state_key=state_key,
+            is_active=True
+        )
+        
+        quiz_state.is_completed = True
+        quiz_state.is_active = False
+        quiz_state.save()
+        
+        logger.info(f"Quiz completed for {student.name} - state_key: {state_key}")
+        
+        return JsonResponse({
+            'success': True,
+            'message': 'Quiz marked as completed'
+        })
+        
+    except CrossDeviceQuizState.DoesNotExist:
+        return JsonResponse({'error': 'Quiz state not found'}, status=404)
+    except Exception as e:
+        logger.error(f"Error completing quiz: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'Failed to complete quiz'}, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
 def save_quiz_review_session(request):
     """Save quiz review session data to prevent data loss on refresh"""
     try:
@@ -6985,13 +7576,13 @@ def dino_game_log_violation(request):
                         logger.info(f"[VIOLATION DEBUG] Updated {updated_rows} row(s), new count={violation.violation_count}")
                         created = False
                     else:
-                        # Create new violation
+                        # Create new violation (start from 0 so first violation doesn't count)
                         logger.info(f"[VIOLATION DEBUG] Creating new violation record")
                         violation = QuizViolation.objects.create(
                             student=student,
                             session_key=session_key,
                             violation_type=violation_type,
-                            violation_count=1,
+                            violation_count=0,
                             subject=subject,
                             folder=folder,
                             additional_data={
@@ -7632,21 +8223,23 @@ def student_profile_view(request):
             first_name = request.POST.get('first_name', '').strip().title()
             last_name = request.POST.get('last_name', '').strip().title()
             email = request.POST.get('email', '').strip()
-            
+            birthday = request.POST.get('birthday', '').strip()
+
             request.user.first_name = first_name
             request.user.last_name = last_name
             request.user.email = email
             request.user.save()
-            
+
             # Update student information
             # Automatically update student.name from first_name + last_name
             full_name = f"{first_name} {last_name}".strip()
             if full_name:
                 student.name = full_name
             student.email = email
+            student.birthday = birthday if birthday else student.birthday
             student.email_opt_in = bool(request.POST.get('email_opt_in'))
             student.save()
-            
+
             messages.success(request, "Profile updated successfully!")
             return redirect('student_profile')
         
@@ -7689,6 +8282,178 @@ def student_profile_view(request):
         'cache_buster': cache_buster,
     }
     return render(request, 'attendance/student_profile.html', context)
+
+@login_required
+def update_student_birthday(request):
+    """AJAX endpoint to update student birthday"""
+    if request.method == 'POST':
+        try:
+            student = request.user.student_profile
+        except Student.DoesNotExist:
+            return JsonResponse({'success': False, 'message': 'Student profile not found.'}, status=400)
+
+        birthday = request.POST.get('birthday', '').strip()
+
+        if not birthday:
+            return JsonResponse({'success': False, 'message': 'Please provide a date of birth.'}, status=400)
+
+        try:
+            # Parse incoming date string (expecting YYYY-MM-DD from <input type="date">)
+            from datetime import datetime
+
+            try:
+                parsed_date = datetime.strptime(birthday, '%Y-%m-%d').date()
+            except ValueError:
+                return JsonResponse({'success': False, 'message': 'Invalid date format. Use YYYY-MM-DD.'}, status=400)
+
+            # Validate and update birthday as a date object
+            student.birthday = parsed_date
+            student.save()
+            return JsonResponse({
+                'success': True,
+                'message': 'Birthday saved successfully!',
+                'birthday': parsed_date.strftime('%B %d, %Y')
+            })
+        except Exception as e:
+            return JsonResponse({'success': False, 'message': f'Error saving birthday: {str(e)}'}, status=400)
+
+    return JsonResponse({'success': False, 'message': 'Invalid request method.'}, status=400)
+
+@login_required
+@require_http_methods(["POST"])
+def save_birthday_message(request):
+    """AJAX endpoint to save birthday message to a classmate"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'success': False, 'message': 'Student profile not found.'}, status=400)
+
+    try:
+        to_student_id = request.POST.get('to_student_id', '').strip()
+        message = request.POST.get('message', '').strip()
+        is_anonymous = request.POST.get('is_anonymous', 'false').lower() == 'true'
+
+        if not to_student_id:
+            return JsonResponse({'success': False, 'message': 'Invalid recipient.'}, status=400)
+
+        if not message:
+            return JsonResponse({'success': False, 'message': 'Please enter a message.'}, status=400)
+
+        if len(message) > 500:
+            return JsonResponse({'success': False, 'message': 'Message is too long (max 500 characters).'}, status=400)
+
+        # Get the birthday student
+        try:
+            to_student = Student.objects.get(id=int(to_student_id))
+        except (Student.DoesNotExist, ValueError):
+            return JsonResponse({'success': False, 'message': 'Birthday student not found.'}, status=400)
+
+        # Check if student hasn't already sent a message to this student today
+        today = datetime.now().date()
+        existing_message = BirthdayMessage.objects.filter(
+            from_student=student,
+            to_student=to_student,
+            created_at__date=today
+        ).first()
+
+        if existing_message:
+            # Update existing message
+            existing_message.message = message
+            existing_message.is_anonymous = is_anonymous
+            existing_message.save()
+            action = "updated"
+        else:
+            # Create new message
+            birthday_message = BirthdayMessage.objects.create(
+                from_student=student,
+                to_student=to_student,
+                message=message,
+                is_anonymous=is_anonymous
+            )
+            action = "sent"
+
+        return JsonResponse({
+            'success': True,
+            'message': f'Birthday message {action} successfully!',
+            'action': action
+        })
+
+    except Exception as e:
+        return JsonResponse({'success': False, 'message': f'Error saving message: {str(e)}'}, status=400)
+
+@login_required
+def get_birthday_messages(request):
+    """AJAX endpoint to fetch birthday messages for a student"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        return JsonResponse({'success': False, 'message': 'Student profile not found.'}, status=400)
+
+    try:
+        student_id = request.GET.get('student_id', '').strip()
+
+        if not student_id:
+            return JsonResponse({'success': False, 'message': 'Invalid student ID.'}, status=400)
+
+        # Get messages for the specific student (birthday celebrant)
+        messages_list = BirthdayMessage.objects.filter(
+            to_student_id=int(student_id)
+        ).select_related('from_student').order_by('-created_at')
+
+        messages_data = []
+        for msg in messages_list:
+            messages_data.append({
+                'id': msg.id,
+                'sender_name': msg.get_sender_name(),
+                'message': msg.message,
+                'is_anonymous': msg.is_anonymous,
+                'created_at': msg.created_at.strftime('%b %d, %Y at %I:%M %p'),
+                'created_at_short': msg.created_at.strftime('%I:%M %p')
+            })
+
+        return JsonResponse({
+            'success': True,
+            'messages': messages_data,
+            'count': len(messages_data)
+        })
+
+    except Exception as e:
+        return JsonResponse({'success': False, 'message': f'Error fetching messages: {str(e)}'}, status=400)
+
+@login_required
+def student_birthday_messages(request):
+    """View to display birthday messages received by the student"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        messages.error(request, "Student profile not found. Please contact administrator.")
+        logout(request)
+        return redirect('student_login')
+
+    # Get all birthday messages received by this student, ordered by most recent
+    messages_received = BirthdayMessage.objects.filter(
+        to_student=student
+    ).select_related('from_student').order_by('-created_at')
+
+    # Organize messages by date
+    messages_by_date = {}
+    for msg in messages_received:
+        date_key = msg.created_at.date()
+        if date_key not in messages_by_date:
+            messages_by_date[date_key] = []
+        messages_by_date[date_key].append(msg)
+
+    # Sort dates in descending order
+    sorted_dates = sorted(messages_by_date.keys(), reverse=True)
+
+    context = {
+        'student': student,
+        'messages_received': messages_received,
+        'messages_by_date': messages_by_date,
+        'sorted_dates': sorted_dates,
+        'total_messages': messages_received.count(),
+    }
+    return render(request, 'attendance/student_birthday_messages.html', context)
 
 @login_required
 def student_history(request):
@@ -7832,6 +8597,7 @@ def student_history(request):
                             student=student,
                             subject=subject,
                             date=sess_date,
+                            schedule=None,
                             defaults={'time_in': None, 'time_out': None, 'status': 'ABSENT'}
                         )
                     except Exception:
@@ -7996,7 +8762,49 @@ def student_history(request):
                 })
             except Student.DoesNotExist:
                 pass
-    
+
+    # Get classmates with birthdays today
+    today = datetime.now().date()
+    birthday_classmates = []
+    if student.section:
+        # Get all classmates in the same section
+        classmate_ids = StudentSubject.objects.filter(
+            student__section=student.section
+        ).values_list('student_id', flat=True).distinct()
+
+        # Find classmates with birthdays today (same month and day)
+        classmates = Student.objects.filter(
+            id__in=classmate_ids,
+            birthday__isnull=False
+        ).exclude(id=student.id)
+
+        for classmate in classmates:
+            if classmate.birthday:
+                # Check if birthday month and day match today
+                if classmate.birthday.month == today.month and classmate.birthday.day == today.day:
+                    # Get shared subjects between current student and classmate
+                    current_student_subjects = StudentSubject.objects.filter(
+                        student=student
+                    ).values_list('subject_id', flat=True)
+
+                    classmate_subjects = StudentSubject.objects.filter(
+                        student=classmate,
+                        subject_id__in=current_student_subjects
+                    ).select_related('subject')
+
+                    shared_subjects = [cs.subject for cs in classmate_subjects]
+
+                    # Calculate age
+                    age = today.year - classmate.birthday.year
+                    if (today.month, today.day) < (classmate.birthday.month, classmate.birthday.day):
+                        age -= 1
+
+                    birthday_classmates.append({
+                        'student': classmate,
+                        'age': age,
+                        'shared_subjects': shared_subjects
+                    })
+
     context = {
         'student': student,
         'weeks': weeks_list,
@@ -8006,8 +8814,407 @@ def student_history(request):
         'date_from': date_from,
         'date_to': date_to,
         'top_absences_by_section': top_absences_by_section,
+        'need_birthday_update': not student.birthday,
+        'birthday_classmates': birthday_classmates,
+        'birthday_message_count': BirthdayMessage.objects.filter(to_student=student).count(),
     }
     return render(request, 'attendance/student_history.html', context)
+
+
+@login_required
+def student_answer_statistics(request):
+    """Student quiz answer statistics view showing quiz history with correct/wrong answers"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        messages.error(request, "Student profile not found. Please contact administrator.")
+        logout(request)
+        return redirect('student_login')
+    
+    # Get filter parameters
+    subject_id = request.GET.get('subject_id', '')
+    folder_id = request.GET.get('folder_id', '')
+    
+    # Get all game sessions (quiz answers) for this student
+    game_sessions = GameSession.objects.filter(
+        student=student
+    ).select_related('question', 'subject', 'question__folder').order_by('-answered_at')
+    
+    # Filter by subject if provided
+    if subject_id:
+        try:
+            game_sessions = game_sessions.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Filter by folder if provided
+    if folder_id:
+        try:
+            game_sessions = game_sessions.filter(question__folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Calculate overall statistics
+    total_answered = game_sessions.count()
+    total_correct = game_sessions.filter(is_correct=True).count()
+    total_wrong = game_sessions.filter(is_correct=False).count()
+    
+    # Calculate accuracy percentage
+    accuracy_percent = 0
+    if total_answered > 0:
+        accuracy_percent = round((total_correct / total_answered) * 100, 1)
+    
+    # Get statistics by subject
+    subject_stats = game_sessions.values('subject__code', 'subject__name', 'subject_id').annotate(
+        total=Count('id'),
+        correct=Count('id', filter=Q(is_correct=True)),
+        wrong=Count('id', filter=Q(is_correct=False))
+    ).order_by('-total')
+    
+    # Calculate accuracy for each subject
+    for stat in subject_stats:
+        if stat['total'] > 0:
+            stat['accuracy'] = round((stat['correct'] / stat['total']) * 100, 1)
+        else:
+            stat['accuracy'] = 0
+    
+    # Get statistics by folder
+    folder_stats = game_sessions.filter(
+        question__folder__isnull=False
+    ).values(
+        'question__folder__name',
+        'question__folder_id',
+        'subject__code'
+    ).annotate(
+        total=Count('id'),
+        correct=Count('id', filter=Q(is_correct=True)),
+        wrong=Count('id', filter=Q(is_correct=False))
+    ).order_by('subject__code', 'question__folder__name')
+    
+    # Calculate accuracy for each folder
+    for stat in folder_stats:
+        if stat['total'] > 0:
+            stat['accuracy'] = round((stat['correct'] / stat['total']) * 100, 1)
+        else:
+            stat['accuracy'] = 0
+    
+    # Get quiz attempts with highest scores
+    quiz_attempts = QuizAttempt.objects.filter(
+        student=student
+    ).select_related('folder', 'subject').order_by('-last_attempt_at')
+    
+    # Filter quiz attempts by subject if provided
+    if subject_id:
+        try:
+            quiz_attempts = quiz_attempts.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Filter quiz attempts by folder if provided
+    if folder_id:
+        try:
+            quiz_attempts = quiz_attempts.filter(folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Get all subjects the student has answered questions for
+    student_subjects = Subject.objects.filter(
+        id__in=game_sessions.values_list('subject_id', flat=True).distinct()
+    ).order_by('code')
+    
+    # Get all folders the student has answered questions for
+    student_folders = QuestionFolder.objects.filter(
+        id__in=game_sessions.filter(question__folder__isnull=False).values_list('question__folder_id', flat=True).distinct()
+    ).select_related('subject').order_by('subject__code', 'name')
+    
+    # Convert selected IDs to int for template comparison
+    selected_subject_id_int = None
+    if subject_id:
+        try:
+            selected_subject_id_int = int(subject_id)
+        except (ValueError, TypeError):
+            pass
+    
+    selected_folder_id_int = None
+    if folder_id:
+        try:
+            selected_folder_id_int = int(folder_id)
+        except (ValueError, TypeError):
+            pass
+    
+    # Get top students leaderboard (by highest scores) - one entry per student
+    top_students_query = QuizAttempt.objects.all()
+    
+    # Apply same filters for leaderboard
+    if subject_id:
+        try:
+            top_students_query = top_students_query.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    if folder_id:
+        try:
+            top_students_query = top_students_query.filter(folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Get unique students with their best scores
+    top_students_data = top_students_query.values('student_id', 'student__name').annotate(
+        best_score=Max('highest_score'),
+        best_correct=Max('correct_answers')
+    ).order_by('-best_score', '-best_correct')[:10]
+    
+    # Build list with full student objects
+    top_students = []
+    for item in top_students_data:
+        try:
+            student_obj = Student.objects.get(id=item['student_id'])
+            # Get the attempt with the best score for this student
+            best_attempt = top_students_query.filter(
+                student_id=item['student_id'],
+                highest_score=item['best_score']
+            ).select_related('subject', 'folder').first()
+            
+            if best_attempt:
+                top_students.append({
+                    'student': student_obj,
+                    'subject': best_attempt.subject,
+                    'folder': best_attempt.folder,
+                    'highest_score': item['best_score'],
+                    'correct_answers': item['best_correct']
+                })
+        except Student.DoesNotExist:
+            pass
+    
+    # Get fastest correct answers - prioritize students with more correct answers and better accuracy
+    fastest_answers_query = GameSession.objects.filter(
+        is_correct=True,
+        time_taken_seconds__gt=0  # Only answers with recorded time
+    )
+    
+    # Apply filters to fastest answers
+    if subject_id:
+        try:
+            fastest_answers_query = fastest_answers_query.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    if folder_id:
+        try:
+            fastest_answers_query = fastest_answers_query.filter(question__folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    # Get each student's average speed and correct count for ranking
+    # Prioritize students with high correct count first, then speed
+    fastest_by_student = fastest_answers_query.values('student_id').annotate(
+        avg_time=Avg('time_taken_seconds'),
+        correct_count=Count('id'),
+        fastest_time=Min('time_taken_seconds')
+    ).filter(correct_count__gte=20).order_by('-correct_count', 'avg_time')[:10]  # Require at least 20 correct answers, sort by count first
+    
+    # Build list with full details
+    fastest_answers = []
+    for item in fastest_by_student:
+        try:
+            student_obj = Student.objects.get(id=item['student_id'])
+            # Get the actual fastest answer for display
+            answer = fastest_answers_query.filter(
+                student_id=item['student_id'],
+                time_taken_seconds=item['fastest_time']
+            ).select_related('question', 'subject').first()
+            
+            if answer:
+                # Create a display object with the student's stats
+                answer.avg_time = item['avg_time']
+                answer.correct_count = item['correct_count']
+                fastest_answers.append(answer)
+        except Exception:
+            pass
+    
+    # Get students with most correct answers - unique students only
+    most_correct_query = GameSession.objects.filter(is_correct=True)
+    
+    # Apply filters
+    if subject_id:
+        try:
+            most_correct_query = most_correct_query.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    if folder_id:
+        try:
+            most_correct_query = most_correct_query.filter(question__folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    most_correct_students = most_correct_query.values('student__name', 'student_id').annotate(
+        correct_count=Count('id')
+    ).order_by('-correct_count')[:10]
+    
+    # Enrich with student objects
+    most_correct_list = []
+    for item in most_correct_students:
+        try:
+            student_obj = Student.objects.get(id=item['student_id'])
+            most_correct_list.append({
+                'student': student_obj,
+                'correct_count': item['correct_count']
+            })
+        except Student.DoesNotExist:
+            pass
+    
+    # Get students with most quiz attempts - unique students
+    most_attempts_query = QuizAttempt.objects.all()
+    
+    # Apply filters
+    if subject_id:
+        try:
+            most_attempts_query = most_attempts_query.filter(subject_id=int(subject_id))
+        except (ValueError, TypeError):
+            pass
+    
+    if folder_id:
+        try:
+            most_attempts_query = most_attempts_query.filter(folder_id=int(folder_id))
+        except (ValueError, TypeError):
+            pass
+    
+    most_attempts_students = most_attempts_query.values('student__name', 'student_id').annotate(
+        total_attempts=Sum('attempt_count')
+    ).order_by('-total_attempts')[:10]
+    
+    # Enrich with student objects
+    most_attempts_list = []
+    for item in most_attempts_students:
+        try:
+            student_obj = Student.objects.get(id=item['student_id'])
+            most_attempts_list.append({
+                'student': student_obj,
+                'total_attempts': item['total_attempts']
+            })
+        except Student.DoesNotExist:
+            pass
+    
+    # Paginate game sessions
+    from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+    
+    paginator = Paginator(game_sessions, 25)  # Show 25 answers per page
+    page = request.GET.get('page')
+    
+    try:
+        sessions_page = paginator.page(page)
+    except PageNotAnInteger:
+        sessions_page = paginator.page(1)
+    except EmptyPage:
+        sessions_page = paginator.page(paginator.num_pages)
+    
+    context = {
+        'student': student,
+        'game_sessions': sessions_page,
+        'total_answered': total_answered,
+        'total_correct': total_correct,
+        'total_wrong': total_wrong,
+        'accuracy_percent': accuracy_percent,
+        'subject_stats': subject_stats,
+        'folder_stats': folder_stats,
+        'quiz_attempts': quiz_attempts,
+        'subjects': student_subjects,
+        'folders': student_folders,
+        'selected_subject_id': subject_id,
+        'selected_subject_id_int': selected_subject_id_int,
+        'selected_folder_id': folder_id,
+        'selected_folder_id_int': selected_folder_id_int,
+        'top_students': top_students,
+        'fastest_answers': fastest_answers,
+        'most_correct_students': most_correct_list,
+        'most_attempts_students': most_attempts_list,
+    }
+    return render(request, 'attendance/student_answer_statistics.html', context)
+
+
+@login_required
+def quiz_attempt_detail(request, attempt_id):
+    """Show detailed results for a specific quiz attempt"""
+    try:
+        student = request.user.student_profile
+    except Student.DoesNotExist:
+        messages.error(request, "Student profile not found. Please contact administrator.")
+        logout(request)
+        return redirect('student_login')
+    
+    # Get the quiz attempt
+    try:
+        quiz_attempt = QuizAttempt.objects.select_related('folder', 'subject').get(
+            id=attempt_id,
+            student=student
+        )
+    except QuizAttempt.DoesNotExist:
+        messages.error(request, "Quiz attempt not found.")
+        return redirect('student_answer_statistics')
+    
+    # Get all game sessions (answers) for this quiz attempt
+    # We need to find answers that match this subject and folder
+    game_sessions_query = GameSession.objects.filter(
+        student=student,
+        subject=quiz_attempt.subject
+    ).select_related('question', 'question__folder')
+    
+    # Filter by folder if the quiz attempt has a folder
+    if quiz_attempt.folder:
+        game_sessions_query = game_sessions_query.filter(question__folder=quiz_attempt.folder)
+    
+    # Get all the answers ordered by question ID and answered time
+    game_sessions = game_sessions_query.order_by('question__id', 'answered_at')
+    
+    # Group answers by question to show all attempts for each question
+    from collections import defaultdict
+    questions_data = defaultdict(list)
+    
+    for session in game_sessions:
+        questions_data[session.question.id].append({
+            'session': session,
+            'is_correct': session.is_correct,
+            'answered_at': session.answered_at,
+            'time_taken': session.time_taken_seconds,
+        })
+    
+    # Build a list of questions with their answer history
+    questions_with_answers = []
+    for question_id, sessions in questions_data.items():
+        # Get the question
+        question = sessions[0]['session'].question
+        
+        # Check if the student got this question correct in any attempt
+        has_correct = any(s['is_correct'] for s in sessions)
+        
+        # Get the most recent answer
+        latest_session = max(sessions, key=lambda s: s['answered_at'])
+        
+        questions_with_answers.append({
+            'question': question,
+            'sessions': sessions,
+            'has_correct': has_correct,
+            'latest_is_correct': latest_session['is_correct'],
+            'attempt_count': len(sessions),
+        })
+    
+    # Sort by question ID
+    questions_with_answers.sort(key=lambda x: x['question'].id)
+    
+    # Calculate wrong answers
+    wrong_answers = quiz_attempt.total_questions_answered - quiz_attempt.correct_answers
+    
+    context = {
+        'student': student,
+        'quiz_attempt': quiz_attempt,
+        'questions_with_answers': questions_with_answers,
+        'total_questions': len(questions_with_answers),
+        'wrong_answers': wrong_answers,
+    }
+    
+    return render(request, 'attendance/quiz_attempt_detail.html', context)
+
 
 def _send_enrollment_approval_email(enrollment_request, approver_user, notes='', silent=False):
     """
@@ -8652,7 +9859,16 @@ def adviser_absent_students(request):
             Q(student__email__icontains=student_q)
         )
 
-    absences_qs = absences_qs.order_by('-date', '-time')
+    # Annotate with evidence count and order: evidence first, then by date
+    from django.db.models import Count, Case, When, IntegerField
+    absences_qs = absences_qs.annotate(
+        evidence_count=Count('evidences'),
+        has_evidence=Case(
+            When(evidence_count__gt=0, then=1),
+            default=0,
+            output_field=IntegerField()
+        )
+    ).order_by('-has_evidence', '-date', '-time')
 
     # Calculate top absent students (students with most absences)
     # Use the same filtered subjects but count across all dates (or filtered date range)
@@ -8802,6 +10018,84 @@ def adviser_mark_absences_present(request):
 
     # Redirect back to listing, preserving simple filters if present
     return redirect(request.META.get('HTTP_REFERER') or reverse('adviser_absent_students'))
+
+
+@login_required
+def decline_attendance_evidence(request):
+    """Decline evidence for an absence record.
+
+    AJAX endpoint that marks evidence as declined by the adviser.
+    Keeps the absence record as ABSENT.
+    Students can resubmit new evidence after decline.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid request method'}, status=400)
+
+    evidence_id = request.POST.get('evidence_id')
+
+    if not evidence_id:
+        return JsonResponse({'error': 'Evidence ID is required'}, status=400)
+
+    try:
+        evidence = AbsenceEvidence.objects.get(id=evidence_id)
+    except AbsenceEvidence.DoesNotExist:
+        return JsonResponse({'error': 'Evidence not found'}, status=404)
+
+    # Check authorization - user must be adviser, staff, or superuser
+    attendance = evidence.attendance
+    user_allowed = False
+
+    if request.user.is_staff or request.user.is_superuser:
+        user_allowed = True
+    elif hasattr(request.user, 'adviser_profile'):
+        # Check if this adviser has access to the subject
+        adviser = request.user.adviser_profile
+        if Subject.objects.filter(
+            id=attendance.subject_id,
+            instructor__adviser=adviser
+        ).exists():
+            user_allowed = True
+
+    if not user_allowed:
+        return JsonResponse({'error': 'You do not have permission to decline this evidence'}, status=403)
+
+    # Mark evidence as declined
+    evidence.status = 'declined'
+    evidence.declined_at = get_manila_now()
+    evidence.declined_by = request.user
+    evidence.save(update_fields=['status', 'declined_at', 'declined_by'])
+
+    # Notify student by email (non-blocking best-effort)
+    try:
+        student = evidence.attendance.student
+        student_email = getattr(student, 'email', None)
+        if student_email:
+            subject = f"Evidence Declined for absence on {evidence.attendance.date.strftime('%b %d, %Y')}"
+            adviser_name = request.user.get_full_name() or request.user.username
+            message_body = (
+                f"Hello {student.name},\n\n"
+                f"Your uploaded evidence file '{evidence.file.name}' for the absence on {evidence.attendance.date.strftime('%b %d, %Y')} (subject {evidence.attendance.subject.code}) has been declined by {adviser_name}.\n\n"
+                "You may resubmit a new evidence file or provide an explanation via the student absences page.\n\n"
+                "If you believe this was a mistake, please contact your adviser.\n\n"
+                "Regards,\nSystem Attendance Team"
+            )
+
+            # Send email but don't fail the request if email sending fails
+            try:
+                send_attendance_email(student, student_email, subject, message_body, email_type='CUSTOM', silent=True)
+            except Exception:
+                logger.exception('Failed to send decline notification email to student %s', student_email)
+
+    except Exception:
+        logger.exception('Error while attempting to notify student about declined evidence')
+
+    return JsonResponse({
+        'success': True,
+        'message': f'Evidence declined successfully. Student can resubmit new evidence.',
+        'evidence_id': evidence_id,
+        'status': evidence.status
+    })
+
 
 @login_required
 def section_list(request):
@@ -9595,6 +10889,7 @@ def events_update_api(request, event_id):
                                     student=stud,
                                     subject=subj,
                                     date=date_obj,
+                                    schedule=None,
                                     defaults={
                                         'status': 'PRESENT',
                                         'time_in': class_start,
@@ -10204,7 +11499,7 @@ def question_list(request):
             subject=selected_subject,
             is_active=True
         ).annotate(
-            question_count=Count('questions')
+            question_count=Count('questions', filter=Q(questions__is_active=True), distinct=True)
         ).order_by('name')
     
     # Get selected folder for context
@@ -10309,8 +11604,17 @@ def question_setup(request):
                 subject = form.cleaned_data['subject']
                 folder = form.cleaned_data.get('folder')
                 
+                # Validate that a folder is selected
+                if not folder:
+                    messages.error(request, 'Please select a folder before proceeding. All questions must be organized in folders.')
+                    context = {
+                        'form': form,
+                        'show_exam_schedule': False,
+                    }
+                    return render(request, 'attendance/question_setup.html', context)
+                
                 request.session['question_subject_id'] = subject.id
-                request.session['question_folder_id'] = folder.id if folder else None
+                request.session['question_folder_id'] = folder.id
                 request.session.modified = True
                 
                 # Redirect to the actual question creation page
@@ -10331,12 +11635,15 @@ def question_create(request):
     """Create new question(s) - Step 2: After selecting subject and folder"""
     from .forms import QuestionForm
     from django.urls import reverse
+    from django.http import JsonResponse
     
     # Get subject and folder from session
     subject_id = request.session.get('question_subject_id')
     folder_id = request.session.get('question_folder_id')
     
     if not subject_id:
+        if request.headers.get('Content-Type') == 'application/json':
+            return JsonResponse({'success': False, 'error': 'Please select a subject first.'})
         messages.warning(request, 'Please select a subject first.')
         return redirect('question_setup')
     
@@ -10344,6 +11651,8 @@ def question_create(request):
         subject = Subject.objects.get(id=subject_id)
         folder = QuestionFolder.objects.get(id=folder_id) if folder_id else None
     except (Subject.DoesNotExist, QuestionFolder.DoesNotExist):
+        if request.headers.get('Content-Type') == 'application/json':
+            return JsonResponse({'success': False, 'error': 'Invalid subject or folder.'})
         messages.error(request, 'Invalid subject or folder.')
         # Clear session
         request.session.pop('question_subject_id', None)
@@ -10351,7 +11660,207 @@ def question_create(request):
         return redirect('question_setup')
     
     if request.method == 'POST':
-        # Check if this is a multiple question submission
+        # Check if this is a FormData request with files (from enhanced UI with images)
+        if request.POST.get('questions_json'):
+            try:
+                questions_list = json.loads(request.POST.get('questions_json'))
+                
+                if not questions_list:
+                    return JsonResponse({'success': False, 'error': 'No questions provided.'})
+                
+                created_count = 0
+                errors = []
+                
+                for idx, q_data in enumerate(questions_list, 1):
+                    try:
+                        question_text = q_data.get('question_text')
+                        
+                        # Check for duplicate question
+                        if Question.objects.filter(
+                            subject=subject,
+                            folder=folder,
+                            question_text=question_text
+                        ).exists():
+                            errors.append(f"Question #{idx}: Duplicate question already exists in this folder")
+                            continue
+                        
+                        # Prepare common fields
+                        question_data = {
+                            'question_text': question_text,
+                            'question_type': q_data.get('question_type', 'multiple_choice'),
+                            'difficulty': q_data.get('difficulty', 'medium'),
+                            'explanation': q_data.get('explanation', ''),
+                            'points': q_data.get('points', 1),
+                            'is_active': q_data.get('is_active', True),
+                            'subject': subject,
+                            'folder': folder,
+                            'created_by': request.user
+                        }
+                        
+                        # Add type-specific fields
+                        q_type = q_data.get('question_type', 'multiple_choice')
+                        
+                        if q_type in ['multiple_choice', 'dropdown', 'true_false', 'checkboxes']:
+                            # Add options for choice-based questions
+                            question_data.update({
+                                'option_a': q_data.get('option_a', ''),
+                                'option_b': q_data.get('option_b', ''),
+                                'option_c': q_data.get('option_c', ''),
+                                'option_d': q_data.get('option_d', ''),
+                            })
+                            
+                            if q_type == 'checkboxes':
+                                # For checkboxes, store multiple answers
+                                question_data['checkbox_answers'] = q_data.get('checkbox_answers', '')
+                            else:
+                                # For single answer questions
+                                question_data['correct_answer'] = q_data.get('correct_answer', '')
+                        
+                        elif q_type in ['short_answer', 'paragraph']:
+                            # For text-based answers
+                            question_data.update({
+                                'answer_text': q_data.get('answer_text', ''),
+                                'case_sensitive': q_data.get('case_sensitive', False),
+                            })
+                        else:
+                            # For other types (calculation, concept, application)
+                            question_data.update({
+                                'option_a': q_data.get('option_a', ''),
+                                'option_b': q_data.get('option_b', ''),
+                                'option_c': q_data.get('option_c', ''),
+                                'option_d': q_data.get('option_d', ''),
+                                'correct_answer': q_data.get('correct_answer', ''),
+                            })
+                        
+                        question = Question.objects.create(**question_data)
+                        
+                        # Handle image upload if present
+                        image_key = f'image_{idx-1}'  # Frontend will send as image_0, image_1, etc.
+                        if image_key in request.FILES:
+                            question.image = request.FILES[image_key]
+                            question.save()
+                        
+                        created_count += 1
+                    except Exception as e:
+                        errors.append(f"Question #{idx}: {str(e)}")
+                
+                if created_count > 0:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f'Successfully created {created_count} question(s)!',
+                        'created_count': created_count,
+                        'errors': errors
+                    })
+                else:
+                    return JsonResponse({
+                        'success': False,
+                        'error': 'Failed to create questions.',
+                        'errors': errors
+                    })
+                    
+            except json.JSONDecodeError:
+                return JsonResponse({'success': False, 'error': 'Invalid JSON data.'})
+            except Exception as e:
+                return JsonResponse({'success': False, 'error': str(e)})
+        
+        # Check if this is a JSON request (from enhanced UI without images - backward compatible)
+        elif request.headers.get('Content-Type') == 'application/json':
+            try:
+                data = json.loads(request.body)
+                questions_list = data.get('questions', [])
+                
+                if not questions_list:
+                    return JsonResponse({'success': False, 'error': 'No questions provided.'})
+                
+                created_count = 0
+                errors = []
+                
+                for idx, q_data in enumerate(questions_list, 1):
+                    try:
+                        question_text = q_data.get('question_text')
+                        
+                        # Check for duplicate question
+                        if Question.objects.filter(
+                            subject=subject,
+                            folder=folder,
+                            question_text=question_text
+                        ).exists():
+                            errors.append(f"Question #{idx}: Duplicate question already exists in this folder")
+                            continue
+                        
+                        # Prepare common fields
+                        question_data = {
+                            'question_text': question_text,
+                            'question_type': q_data.get('question_type', 'multiple_choice'),
+                            'difficulty': q_data.get('difficulty', 'medium'),
+                            'explanation': q_data.get('explanation', ''),
+                            'points': q_data.get('points', 1),
+                            'is_active': q_data.get('is_active', True),
+                            'subject': subject,
+                            'folder': folder,
+                            'created_by': request.user
+                        }
+                        
+                        # Add type-specific fields
+                        q_type = q_data.get('question_type', 'multiple_choice')
+                        
+                        if q_type in ['multiple_choice', 'dropdown', 'true_false', 'checkboxes']:
+                            # Add options for choice-based questions
+                            question_data.update({
+                                'option_a': q_data.get('option_a', ''),
+                                'option_b': q_data.get('option_b', ''),
+                                'option_c': q_data.get('option_c', ''),
+                                'option_d': q_data.get('option_d', ''),
+                            })
+                            
+                            if q_type == 'checkboxes':
+                                # For checkboxes, store multiple answers
+                                question_data['checkbox_answers'] = q_data.get('checkbox_answers', '')
+                            else:
+                                # For single answer questions
+                                question_data['correct_answer'] = q_data.get('correct_answer', '')
+                        
+                        elif q_type in ['short_answer', 'paragraph']:
+                            # For text-based answers
+                            question_data.update({
+                                'answer_text': q_data.get('answer_text', ''),
+                                'case_sensitive': q_data.get('case_sensitive', False),
+                            })
+                        else:
+                            # For other types (calculation, concept, application)
+                            question_data.update({
+                                'option_a': q_data.get('option_a', ''),
+                                'option_b': q_data.get('option_b', ''),
+                                'option_c': q_data.get('option_c', ''),
+                                'option_d': q_data.get('option_d', ''),
+                                'correct_answer': q_data.get('correct_answer', ''),
+                            })
+                        
+                        question = Question.objects.create(**question_data)
+                        created_count += 1
+                    except Exception as e:
+                        errors.append(f"Question #{idx}: {str(e)}")
+                
+                if created_count > 0:
+                    return JsonResponse({
+                        'success': True,
+                        'message': f'Successfully created {created_count} question(s)!',
+                        'created_count': created_count,
+                        'errors': errors
+                    })
+                else:
+                    return JsonResponse({
+                        'success': False,
+                        'error': 'Failed to create questions.',
+                        'errors': errors
+                    })
+                    
+            except json.JSONDecodeError:
+                return JsonResponse({'success': False, 'error': 'Invalid JSON data.'})
+            except Exception as e:
+                return JsonResponse({'success': False, 'error': str(e)})
+        
+        # Handle traditional form submission
         questions_data = request.POST.get('questions_data')
         
         if questions_data:
@@ -10394,7 +11903,7 @@ def question_create(request):
                 messages.error(request, 'Invalid question data format.')
         else:
             # Handle single question
-            form = QuestionForm(request.POST, user=request.user)
+            form = QuestionForm(request.POST, request.FILES, user=request.user)
             if form.is_valid():
                 question = form.save(commit=False)
                 question.created_by = request.user
@@ -10412,14 +11921,29 @@ def question_create(request):
                     request.session.pop('question_folder_id', None)
                     return redirect(f"{reverse('question_list')}?subject={subject_id}")
     else:
-        form = QuestionForm(user=request.user)
-    
-    context = {
-        'form': form,
-        'subject': subject,
-        'folder': folder,
-    }
-    return render(request, 'attendance/question_form.html', context)
+        # Check if user wants enhanced UI (default to enhanced)
+        use_enhanced = request.GET.get('enhanced', 'true').lower() == 'true'
+        
+        # Get default points from system settings
+        settings = get_cached_settings()
+        default_points = settings.default_question_points if settings else 1
+        
+        if use_enhanced:
+            context = {
+                'subject': subject,
+                'folder': folder,
+                'default_points': default_points,
+            }
+            return render(request, 'attendance/question_create_enhanced.html', context)
+        else:
+            form = QuestionForm(user=request.user)
+            context = {
+                'form': form,
+                'subject': subject,
+                'folder': folder,
+                'default_points': default_points,
+            }
+            return render(request, 'attendance/question_form.html', context)
 
 
 @login_required
@@ -10428,6 +11952,7 @@ def question_edit(request, pk):
     """Edit an existing question"""
     from .forms import QuestionForm
     from django.db.models import Q
+    from django.http import JsonResponse
     
     question = get_object_or_404(Question, pk=pk)
     
@@ -10443,19 +11968,167 @@ def question_edit(request, pk):
             return redirect('question_list')
     
     if request.method == 'POST':
-        form = QuestionForm(request.POST, instance=question, user=request.user)
+        # Check if this is a FormData request with files (from enhanced UI)
+        if request.POST.get('question_json'):
+            try:
+                data = json.loads(request.POST.get('question_json'))
+                
+                # Update question fields
+                question.question_text = data.get('question_text', question.question_text)
+                question.question_type = data.get('question_type', question.question_type)
+                question.difficulty = data.get('difficulty', question.difficulty)
+                question.explanation = data.get('explanation', '')
+                question.is_active = data.get('is_active', True)
+                
+                # Update type-specific fields
+                q_type = data.get('question_type', question.question_type)
+                
+                if q_type in ['short_answer', 'paragraph']:
+                    # For text-based answers
+                    question.answer_text = data.get('answer_text', '')
+                    question.case_sensitive = data.get('case_sensitive', False)
+                    # Clear option fields
+                    question.option_a = ''
+                    question.option_b = ''
+                    question.option_c = ''
+                    question.option_d = ''
+                    question.correct_answer = ''
+                    question.checkbox_answers = ''
+                elif q_type == 'checkboxes':
+                    # For checkboxes
+                    question.option_a = data.get('option_a', '')
+                    question.option_b = data.get('option_b', '')
+                    question.option_c = data.get('option_c', '')
+                    question.option_d = data.get('option_d', '')
+                    question.checkbox_answers = data.get('checkbox_answers', '')
+                    question.correct_answer = ''
+                    question.answer_text = ''
+                    question.case_sensitive = False
+                else:
+                    # For other option-based questions
+                    question.option_a = data.get('option_a', '')
+                    question.option_b = data.get('option_b', '')
+                    question.option_c = data.get('option_c', '')
+                    question.option_d = data.get('option_d', '')
+                    question.correct_answer = data.get('correct_answer', '')
+                    question.checkbox_answers = ''
+                    question.answer_text = ''
+                    question.case_sensitive = False
+                
+                # Handle image upload if present
+                if 'image' in request.FILES:
+                    question.image = request.FILES['image']
+                elif data.get('remove_image'):
+                    question.image = None
+                
+                question.save()
+                
+                return JsonResponse({
+                    'success': True,
+                    'message': 'Question updated successfully!'
+                })
+                
+            except json.JSONDecodeError:
+                return JsonResponse({'success': False, 'error': 'Invalid JSON data.'})
+            except Exception as e:
+                return JsonResponse({'success': False, 'error': str(e)})
+        
+        # Check if this is a JSON request (from enhanced UI without files - backward compatible)
+        elif request.headers.get('Content-Type') == 'application/json':
+            try:
+                data = json.loads(request.body)
+                
+                # Update question fields
+                question.question_text = data.get('question_text', question.question_text)
+                question.question_type = data.get('question_type', question.question_type)
+                question.difficulty = data.get('difficulty', question.difficulty)
+                question.explanation = data.get('explanation', '')
+                question.is_active = data.get('is_active', True)
+                
+                # Update type-specific fields
+                q_type = data.get('question_type', question.question_type)
+                
+                if q_type in ['short_answer', 'paragraph']:
+                    # For text-based answers
+                    question.answer_text = data.get('answer_text', '')
+                    question.case_sensitive = data.get('case_sensitive', False)
+                    # Clear option fields
+                    question.option_a = ''
+                    question.option_b = ''
+                    question.option_c = ''
+                    question.option_d = ''
+                    question.correct_answer = ''
+                    question.checkbox_answers = ''
+                elif q_type == 'checkboxes':
+                    # For checkboxes
+                    question.option_a = data.get('option_a', '')
+                    question.option_b = data.get('option_b', '')
+                    question.option_c = data.get('option_c', '')
+                    question.option_d = data.get('option_d', '')
+                    question.checkbox_answers = data.get('checkbox_answers', '')
+                    question.correct_answer = ''
+                    question.answer_text = ''
+                    question.case_sensitive = False
+                else:
+                    # For other option-based questions
+                    question.option_a = data.get('option_a', '')
+                    question.option_b = data.get('option_b', '')
+                    question.option_c = data.get('option_c', '')
+                    question.option_d = data.get('option_d', '')
+                    question.correct_answer = data.get('correct_answer', '')
+                    question.checkbox_answers = ''
+                    question.answer_text = ''
+                    question.case_sensitive = False
+                
+                question.save()
+                
+                return JsonResponse({
+                    'success': True,
+                    'message': 'Question updated successfully!'
+                })
+                
+            except json.JSONDecodeError:
+                return JsonResponse({'success': False, 'error': 'Invalid JSON data.'})
+            except Exception as e:
+                return JsonResponse({'success': False, 'error': str(e)})
+                
+                return JsonResponse({
+                    'success': True,
+                    'message': 'Question updated successfully!'
+                })
+                
+            except json.JSONDecodeError:
+                return JsonResponse({'success': False, 'error': 'Invalid JSON data.'})
+            except Exception as e:
+                return JsonResponse({'success': False, 'error': str(e)})
+        
+        # Handle traditional form submission
+        form = QuestionForm(request.POST, request.FILES, instance=question, user=request.user)
         if form.is_valid():
             form.save()
             messages.success(request, f'Question updated successfully!')
             return redirect('question_list')
     else:
-        form = QuestionForm(instance=question, user=request.user)
+        # Check if user wants enhanced UI (default to enhanced)
+        use_enhanced = request.GET.get('enhanced', 'true').lower() == 'true'
+        
+        if use_enhanced:
+            context = {
+                'question': question,
+            }
+            return render(request, 'attendance/question_edit_enhanced.html', context)
+        else:
+            form = QuestionForm(instance=question, user=request.user)
+            return render(request, 'attendance/question_form.html', {'form': form})
     
+    # Fallback for POST errors
+    form = QuestionForm(instance=question, user=request.user)
     return render(request, 'attendance/question_form.html', {'form': form})
 
 
 @login_required
 @user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
+@require_http_methods(["POST"])
 def question_delete(request, pk):
     """Delete a question"""
     question = get_object_or_404(Question, pk=pk)
@@ -10471,26 +12144,22 @@ def question_delete(request, pk):
             messages.error(request, "You don't have permission to delete questions.")
             return redirect('question_list')
     
-    if request.method == 'POST':
-        # Store subject and folder for potential redirect back to create page
-        subject_id = question.subject.id
-        folder_id = question.folder.id if question.folder else None
-        
-        question.delete()
-        messages.success(request, 'Question deleted successfully!')
-        
-        # Check if we should redirect back to create page
-        # (if the session still has the same subject/folder context)
-        session_subject_id = request.session.get('question_subject_id')
-        session_folder_id = request.session.get('question_folder_id')
-        
-        if session_subject_id == subject_id and session_folder_id == folder_id:
-            # User is in the middle of creating questions, redirect back to create page
-            return redirect('question_create')
-        
-        return redirect('question_list')
+    # Store subject and folder for potential redirect back to create page
+    subject_id = question.subject.id
+    folder_id = question.folder.id if question.folder else None
     
-    # For GET requests, redirect to list
+    question.delete()
+    messages.success(request, 'Question deleted successfully!')
+    
+    # Check if we should redirect back to create page
+    # (if the session still has the same subject/folder context)
+    session_subject_id = request.session.get('question_subject_id')
+    session_folder_id = request.session.get('question_folder_id')
+    
+    if session_subject_id == subject_id and session_folder_id == folder_id:
+        # User is in the middle of creating questions, redirect back to create page
+        return redirect('question_create')
+    
     return redirect('question_list')
 
 
@@ -10565,7 +12234,7 @@ def delete_all_questions(request):
             messages.success(request, f"{count} questions deleted successfully!")
     
     # Redirect back to question list with filters preserved
-    redirect_url = 'question_list'
+    redirect_url = reverse('question_list')
     params = []
     if subject_id:
         params.append(f'subject={subject_id}')
@@ -10663,14 +12332,22 @@ def question_scores(request, pk):
 @user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
 def folder_list(request):
     """Display list of question folders with ability to manage them"""
-    from django.db.models import Count
+    from django.db.models import Count, Q
     
     # Get subject filter
     subject_id = request.GET.get('subject')
     
-    # Base queryset with question counts
+    # Base queryset with question counts and student count (only students with submitted quizzes and scores)
     folders_qs = QuestionFolder.objects.select_related('subject', 'created_by').annotate(
-        question_count=Count('questions')
+        question_count=Count('questions', filter=Q(questions__is_active=True), distinct=True),
+        student_count=Count(
+            'attempts__student',
+            filter=Q(
+                attempts__attempt_count__gt=0,
+                attempts__total_questions_answered__gt=0
+            ),
+            distinct=True
+        )
     )
     
     # Filter by user permissions
@@ -10757,6 +12434,15 @@ def folder_create(request):
             except ValueError:
                 max_attempts = 0
             
+            # Get time_limit_minutes value
+            time_limit_minutes = request.POST.get('time_limit_minutes', '30')
+            try:
+                time_limit_minutes = int(time_limit_minutes) if time_limit_minutes else 30
+                if time_limit_minutes < 0:
+                    time_limit_minutes = 0
+            except ValueError:
+                time_limit_minutes = 30
+            
             # Create folder
             folder = QuestionFolder.objects.create(
                 subject=subject,
@@ -10764,8 +12450,9 @@ def folder_create(request):
                 description=description,
                 created_by=request.user,
                 timer_enabled=request.POST.get('timer_enabled') == 'on',
-                show_answer_feedback=request.POST.get('show_answer_feedback') == 'on',
-                enable_next_button=request.POST.get('enable_next_button') == 'on',
+                time_limit_minutes=time_limit_minutes,
+                show_answer_feedback=False,
+                enable_next_button=False,
                 max_attempts=max_attempts
             )
             
@@ -10804,8 +12491,6 @@ def folder_edit(request, pk):
         description = request.POST.get('description', '').strip()
         is_active = request.POST.get('is_active') == 'on'
         timer_enabled = request.POST.get('timer_enabled') == 'on'
-        show_answer_feedback = request.POST.get('show_answer_feedback') == 'on'
-        enable_next_button = request.POST.get('enable_next_button') == 'on'
         
         # Get max_attempts value
         max_attempts = request.POST.get('max_attempts', '0')
@@ -10815,6 +12500,15 @@ def folder_edit(request, pk):
                 max_attempts = 0
         except ValueError:
             max_attempts = 0
+        
+        # Get time_limit_minutes value
+        time_limit_minutes = request.POST.get('time_limit_minutes', '30')
+        try:
+            time_limit_minutes = int(time_limit_minutes) if time_limit_minutes else 30
+            if time_limit_minutes < 0:
+                time_limit_minutes = 0
+        except ValueError:
+            time_limit_minutes = 30
         
         if not name:
             messages.error(request, 'Folder name is required.')
@@ -10829,8 +12523,9 @@ def folder_edit(request, pk):
         folder.description = description
         folder.is_active = is_active
         folder.timer_enabled = timer_enabled
-        folder.show_answer_feedback = show_answer_feedback
-        folder.enable_next_button = enable_next_button
+        folder.time_limit_minutes = time_limit_minutes
+        folder.show_answer_feedback = False
+        folder.enable_next_button = False
         folder.max_attempts = max_attempts
         folder.save()
         
@@ -10875,6 +12570,204 @@ def folder_delete(request, pk):
 
 @login_required
 @user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
+def folder_duplicate(request, pk):
+    """Duplicate a question folder with option to change subject"""
+    original_folder = get_object_or_404(QuestionFolder, pk=pk)
+    
+    # Permission check
+    if not request.user.is_superuser:
+        if hasattr(request.user, 'adviser_profile'):
+            if not ((original_folder.subject.instructor and original_folder.subject.instructor.adviser == request.user.adviser_profile) or 
+                   original_folder.subject.adviser == request.user.adviser_profile):
+                messages.error(request, "You don't have permission to duplicate this folder.")
+                return redirect('folder_list')
+        elif not request.user.is_staff:
+            messages.error(request, "You don't have permission to duplicate folders.")
+            return redirect('folder_list')
+    
+    if request.method == 'POST':
+        subject_id = request.POST.get('subject')
+        name = request.POST.get('name', '').strip()
+        
+        if not subject_id or not name:
+            messages.error(request, 'Subject and folder name are required.')
+            return redirect('folder_list')
+        
+        try:
+            subject = Subject.objects.get(id=int(subject_id))
+            
+            # Permission check for target subject
+            if not request.user.is_superuser:
+                if hasattr(request.user, 'adviser_profile'):
+                    if not ((subject.instructor and subject.instructor.adviser == request.user.adviser_profile) or 
+                           subject.adviser == request.user.adviser_profile):
+                        messages.error(request, "You don't have permission to create folders for this subject.")
+                        return redirect('folder_list')
+                elif not request.user.is_staff:
+                    messages.error(request, "You don't have permission to create folders.")
+                    return redirect('folder_list')
+            
+            # Check if folder with same name already exists for this subject
+            if QuestionFolder.objects.filter(subject=subject, name=name).exists():
+                messages.error(request, f'A folder named "{name}" already exists for {subject.code}.')
+                return redirect('folder_list')
+            
+            # Create duplicated folder
+            new_folder = QuestionFolder.objects.create(
+                subject=subject,
+                name=name,
+                description=original_folder.description,
+                created_by=request.user,
+                is_active=original_folder.is_active,
+                timer_enabled=original_folder.timer_enabled,
+                time_limit_minutes=original_folder.time_limit_minutes,
+                show_answer_feedback=False,
+                enable_next_button=False,
+                max_attempts=original_folder.max_attempts
+            )
+            
+            # Copy all questions from original folder to new folder
+            questions_to_copy = original_folder.questions.all()
+            questions_copied = 0
+            
+            for original_question in questions_to_copy:
+                # Create a copy of the question
+                new_question = Question.objects.create(
+                    subject=subject,  # Use new subject
+                    folder=new_folder,
+                    question_type=original_question.question_type,
+                    difficulty=original_question.difficulty,
+                    question_text=original_question.question_text,
+                    option_a=original_question.option_a,
+                    option_b=original_question.option_b,
+                    option_c=original_question.option_c,
+                    option_d=original_question.option_d,
+                    correct_answer=original_question.correct_answer,
+                    checkbox_answers=original_question.checkbox_answers,
+                    answer_text=original_question.answer_text,
+                    case_sensitive=original_question.case_sensitive,
+                    explanation=original_question.explanation,
+                    is_active=original_question.is_active,
+                    created_by=request.user
+                )
+                
+                # Copy image if it exists
+                if original_question.image:
+                    try:
+                        from django.core.files import File
+                        import os
+                        
+                        # Get the original image file
+                        original_image_path = original_question.image.path
+                        if os.path.exists(original_image_path):
+                            # Open and save a copy of the image
+                            with open(original_image_path, 'rb') as img_file:
+                                new_question.image.save(
+                                    os.path.basename(original_image_path),
+                                    File(img_file),
+                                    save=True
+                                )
+                    except Exception as e:
+                        # Log error but continue with other questions
+                        print(f"Error copying image for question {original_question.id}: {e}")
+                
+                questions_copied += 1
+            
+            if questions_copied > 0:
+                messages.success(request, f'Folder "{name}" created successfully for {subject.code} with {questions_copied} question(s) copied!')
+            else:
+                messages.success(request, f'Folder "{name}" created successfully for {subject.code} (no questions to copy)!')
+            
+            return redirect('folder_list')
+            
+        except Subject.DoesNotExist:
+            messages.error(request, 'Invalid subject selected.')
+            return redirect('folder_list')
+        except Exception as e:
+            messages.error(request, f'Error duplicating folder: {str(e)}')
+            return redirect('folder_list')
+    
+    return redirect('folder_list')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
+def folder_shuffle_questions(request, pk):
+    """Shuffle questions for each student enrolled in the subject"""
+    import random
+    from django.db import transaction
+    
+    folder = get_object_or_404(QuestionFolder, pk=pk)
+    
+    # Permission check
+    if not request.user.is_superuser:
+        if hasattr(request.user, 'adviser_profile'):
+            if not ((folder.subject.instructor and folder.subject.instructor.adviser == request.user.adviser_profile) or 
+                   folder.subject.adviser == request.user.adviser_profile):
+                messages.error(request, "You don't have permission to shuffle questions for this folder.")
+                return redirect('folder_list')
+        elif not request.user.is_staff:
+            messages.error(request, "You don't have permission to shuffle questions.")
+            return redirect('folder_list')
+    
+    if request.method == 'POST':
+        try:
+            # Get all questions in this folder
+            questions = list(folder.questions.filter(is_active=True).order_by('id'))
+            
+            if len(questions) < 2:
+                messages.warning(request, f'Folder "{folder.name}" needs at least 2 active questions to shuffle.')
+                return redirect('folder_list')
+            
+            # Get all students enrolled in this subject
+            enrolled_students = StudentSubject.objects.filter(
+                subject=folder.subject
+            ).select_related('student').values_list('student', flat=True).distinct()
+            
+            student_count = len(enrolled_students)
+            
+            if student_count == 0:
+                messages.warning(request, f'No students enrolled in {folder.subject.code}. Questions cannot be shuffled.')
+                return redirect('folder_list')
+            
+            # Create shuffled question order for each student
+            # Store in StudentQuestionOrder model (we'll need to create this)
+            from django.utils import timezone
+            
+            with transaction.atomic():
+                # Delete existing shuffle orders for this folder
+                StudentQuestionOrder.objects.filter(folder=folder).delete()
+                
+                # Create new shuffle orders for each enrolled student
+                for student_id in enrolled_students:
+                    # Create a unique shuffle for this student
+                    shuffled_questions = questions.copy()
+                    random.shuffle(shuffled_questions)
+                    
+                    # Save the order
+                    for position, question in enumerate(shuffled_questions, start=1):
+                        StudentQuestionOrder.objects.create(
+                            student_id=student_id,
+                            folder=folder,
+                            question=question,
+                            position=position,
+                            created_at=timezone.now()
+                        )
+            
+            messages.success(
+                request, 
+                f'Successfully shuffled {len(questions)} questions for {student_count} enrolled student(s) in {folder.subject.code} - {folder.name}!'
+            )
+            
+        except Exception as e:
+            messages.error(request, f'Error shuffling questions: {str(e)}')
+            return redirect('folder_list')
+    
+    return redirect('folder_list')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
 def folder_download_scores_pdf(request, pk):
     """Download PDF of student quiz answers and scores for a folder"""
     from django.http import HttpResponse
@@ -10905,11 +12798,24 @@ def folder_download_scores_pdf(request, pk):
     if not questions.exists():
         messages.warning(request, f'No questions found in folder "{folder.name}".')
         return redirect('folder_list')
+
+    # Only include students who submitted quiz answers for this folder
+    submitted_student_ids = QuizAttempt.objects.filter(
+        folder=folder,
+        subject=folder.subject,
+        attempt_count__gt=0,
+        total_questions_answered__gt=0,
+    ).values_list('student_id', flat=True).distinct()
+
+    if not submitted_student_ids.exists():
+        messages.warning(request, f'No submitted answers found for folder "{folder.name}".')
+        return redirect('folder_list')
     
     # Get all game sessions for questions in this folder
     question_ids = questions.values_list('id', flat=True)
     game_sessions = GameSession.objects.filter(
-        question_id__in=question_ids
+        question_id__in=question_ids,
+        student_id__in=submitted_student_ids,
     ).select_related('student', 'question', 'subject').order_by('student__name', 'answered_at')
     
     # Calculate student performance from game sessions
@@ -10926,7 +12832,8 @@ def folder_download_scores_pdf(request, pk):
     # Try to get violations by folder first, then fallback to subject if folder is not set
     from django.db.models import Sum
     violation_stats = QuizViolation.objects.filter(
-        Q(folder=folder) | (Q(folder__isnull=True) & Q(subject=folder.subject))
+        (Q(folder=folder) | (Q(folder__isnull=True) & Q(subject=folder.subject))) &
+        Q(student_id__in=submitted_student_ids)
     ).values('student__id', 'student__name', 'student__rfid_id', 'violation_type').annotate(
         total_count=Sum('violation_count')
     )
@@ -10953,7 +12860,9 @@ def folder_download_scores_pdf(request, pk):
                 'accuracy': 0,
                 'score': f"0/{questions.count()}",
                 'tab_switches': 0,
-                'screenshots': 0
+                'screenshots': 0,
+                'penalty_points': 0,
+                'final_score': 0
             }
         
         # Store violation counts
@@ -10980,7 +12889,9 @@ def folder_download_scores_pdf(request, pk):
                 'student__name': stat['student__name'],
                 'student__rfid_id': stat['student__rfid_id'],
                 'tab_switches': 0,
-                'screenshots': 0
+                'screenshots': 0,
+                'penalty_points': 0,
+                'final_score': 0
             }
         
         # Calculate unique questions answered correctly
@@ -11303,16 +13214,22 @@ def dino_game_subjects_api(request):
         is_active=True
     ).order_by('code')
     
-    # Build subject list
-    subjects = [
-        {
+    # Build subject list with quiz counts
+    subjects = []
+    for subject in enrolled_subjects:
+        # Count available questions for this subject
+        quiz_count = Question.objects.filter(
+            subject=subject,
+            is_active=True
+        ).count()
+        
+        subjects.append({
             'id': subject.id,
             'code': subject.code,
             'name': subject.name,
             'semester': subject.semester,
-        }
-        for subject in enrolled_subjects
-    ]
+            'quiz_count': quiz_count,
+        })
     
     # Get folders for enrolled subjects
     folders = QuestionFolder.objects.filter(
@@ -11324,6 +13241,9 @@ def dino_game_subjects_api(request):
     # Build folders data with attempts information
     folders_data = []
     for folder in folders:
+        # Count quiz questions in this folder
+        quiz_count = folder.questions.filter(is_active=True).count()
+        
         # Get questions in this folder
         question_ids = folder.questions.filter(is_active=True).values_list('id', flat=True)
         
@@ -11352,6 +13272,7 @@ def dino_game_subjects_api(request):
             'max_attempts': folder.max_attempts,
             'attempts_used': attempts_used,
             'attempts_remaining': attempts_remaining,
+            'quiz_count': quiz_count,
         })
     
     return JsonResponse({
@@ -11453,3 +13374,30 @@ def folder_attempts_api(request, pk):
     })
 
 
+@login_required
+@user_passes_test(lambda u: u.is_staff or hasattr(u, 'adviser_profile'))
+def folder_edit_all_questions(request, pk):
+    """Edit all questions in a folder - display all questions for easy editing"""
+    folder = get_object_or_404(QuestionFolder, pk=pk)
+    
+    # Permission check
+    if not request.user.is_superuser:
+        if hasattr(request.user, 'adviser_profile'):
+            if not ((folder.subject.instructor and folder.subject.instructor.adviser == request.user.adviser_profile) or 
+                   folder.subject.adviser == request.user.adviser_profile):
+                messages.error(request, "You don't have permission to edit questions in this folder.")
+                return redirect('folder_list')
+        elif not request.user.is_staff:
+            messages.error(request, "You don't have permission to edit questions.")
+            return redirect('folder_list')
+    
+    # Get all questions in this folder ordered by creation
+    questions = folder.questions.select_related('subject', 'created_by').order_by('created_at')
+    
+    context = {
+        'folder': folder,
+        'questions': questions,
+        'total_questions': questions.count(),
+    }
+    
+    return render(request, 'attendance/folder_edit_all_questions.html', context)

@@ -29,11 +29,13 @@ class QuestionSetupForm(forms.Form):
     )
     folder = forms.ModelChoiceField(
         queryset=QuestionFolder.objects.none(),
-        required=False,
+        required=True,
         widget=forms.Select(attrs={
-            'class': 'form-select'
+            'class': 'form-select',
+            'required': True
         }),
-        label='Folder (Optional)'
+        label='Folder',
+        help_text='Please select a folder to organize your questions'
     )
     
     def __init__(self, *args, **kwargs):
@@ -63,9 +65,9 @@ class QuestionSetupForm(forms.Form):
 class QuestionForm(forms.ModelForm):
     class Meta:
         model = Question
-        fields = ['question_type', 'question_text', 
+        fields = ['question_type', 'question_text', 'image',
                   'option_a', 'option_b', 'option_c', 'option_d', 
-                  'correct_answer', 'explanation', 'is_active']
+                  'correct_answer', 'points', 'explanation', 'is_active']
         widgets = {
             'question_type': forms.Select(attrs={
                 'class': 'form-select',
@@ -76,6 +78,10 @@ class QuestionForm(forms.ModelForm):
                 'rows': 4,
                 'placeholder': 'Enter the question text...',
                 'required': True
+            }),
+            'image': forms.FileInput(attrs={
+                'class': 'form-control',
+                'accept': 'image/*'
             }),
             'option_a': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -97,6 +103,12 @@ class QuestionForm(forms.ModelForm):
                 'class': 'form-select',
                 'required': True
             }),
+            'points': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '1',
+                'max': '100',
+                'placeholder': 'Points (1-100)'
+            }),
             'explanation': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 3,
@@ -109,11 +121,13 @@ class QuestionForm(forms.ModelForm):
         labels = {
             'question_type': 'Question Type',
             'question_text': 'Question',
+            'image': 'Question Image (Optional)',
             'option_a': 'Option A',
             'option_b': 'Option B',
             'option_c': 'Option C',
             'option_d': 'Option D',
             'correct_answer': 'Correct Answer',
+            'points': 'Points',
             'explanation': 'Explanation',
             'is_active': 'Active (Available for games)'
         }
@@ -121,6 +135,15 @@ class QuestionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         super(QuestionForm, self).__init__(*args, **kwargs)
+        
+        # Set default points from SystemSettings for new questions
+        if not self.instance.pk:  # Only for new questions
+            from .models import SystemSettings
+            try:
+                settings = SystemSettings.get_settings()
+                self.initial['points'] = settings.default_question_points
+            except:
+                self.initial['points'] = 1  # Fallback default
         
         # Set default values for True/False questions
         if self.instance and self.instance.question_type == 'true_false':

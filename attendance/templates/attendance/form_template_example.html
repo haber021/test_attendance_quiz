@@ -1,0 +1,381 @@
+{% extends 'attendance/base.html' %}
+
+{% block title %}Form Template Example{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container {
+        max-width: 600px;
+        margin: 2rem auto;
+        padding: 2rem;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .form-header {
+        text-align: center;
+        margin-bottom: 2rem;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+    }
+
+    .form-header h2 {
+        color: #1e293b;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+
+    .form-header p {
+        color: #64748b;
+        font-size: 0.95rem;
+    }
+
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .form-label {
+        display: block;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 0.5rem;
+        font-size: 0.95rem;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 0.75rem 1rem;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 1rem;
+        transition: all 0.3s ease;
+        background-color: #f8fafc;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #8b5cf6;
+        background-color: white;
+        box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+    }
+
+    .form-control.is-invalid {
+        border-color: #ef4444;
+    }
+
+    .form-select {
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23334155' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 1rem center;
+        padding-right: 2.5rem;
+    }
+
+    .form-text {
+        font-size: 0.875rem;
+        color: #64748b;
+        margin-top: 0.375rem;
+        display: block;
+    }
+
+    .error-message {
+        color: #ef4444;
+        font-size: 0.875rem;
+        margin-top: 0.375rem;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    .success-message {
+        background: #dcfce7;
+        border: 1px solid #10b981;
+        color: #065f46;
+        padding: 1rem;
+        border-radius: 8px;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .alert-danger {
+        background: #fee2e2;
+        border: 1px solid #ef4444;
+        color: #991b1b;
+        padding: 1rem;
+        border-radius: 8px;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .btn-submit {
+        width: 100%;
+        padding: 0.875rem 1.5rem;
+        background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+
+    .btn-submit:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+    }
+
+    .btn-submit:active {
+        transform: translateY(0);
+    }
+
+    .btn-submit:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .btn-secondary {
+        width: 100%;
+        padding: 0.875rem 1.5rem;
+        background: white;
+        color: #64748b;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        margin-top: 0.75rem;
+        text-decoration: none;
+        display: inline-block;
+        text-align: center;
+    }
+
+    .btn-secondary:hover {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+    }
+
+    .required {
+        color: #ef4444;
+    }
+
+    .checkbox-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .checkbox-wrapper input[type="checkbox"] {
+        width: 1.25rem;
+        height: 1.25rem;
+        cursor: pointer;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <div class="form-header">
+        <h2><i class="fas fa-edit"></i> Form Template</h2>
+        <p>This is a reusable form template with proper CSRF protection</p>
+    </div>
+
+    <!-- Success Message -->
+    {% if messages %}
+        {% for message in messages %}
+            {% if message.tags == 'success' %}
+            <div class="success-message">
+                <i class="fas fa-check-circle"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% elif message.tags == 'error' %}
+            <div class="alert-danger">
+                <i class="fas fa-exclamation-circle"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Form with CSRF Token -->
+    <form method="POST" action="" enctype="multipart/form-data" id="main-form">
+        {% csrf_token %}
+        
+        <!-- Text Input Example -->
+        <div class="form-group">
+            <label for="name" class="form-label">
+                Name <span class="required">*</span>
+            </label>
+            <input 
+                type="text" 
+                class="form-control" 
+                id="name" 
+                name="name" 
+                placeholder="Enter your name"
+                required
+                value="{{ form.name.value|default:'' }}">
+            {% if form.name.errors %}
+                <div class="error-message">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ form.name.errors.0 }}
+                </div>
+            {% endif %}
+            <small class="form-text">Please enter your full name</small>
+        </div>
+
+        <!-- Email Input Example -->
+        <div class="form-group">
+            <label for="email" class="form-label">
+                Email <span class="required">*</span>
+            </label>
+            <input 
+                type="email" 
+                class="form-control" 
+                id="email" 
+                name="email" 
+                placeholder="your.email@example.com"
+                required
+                value="{{ form.email.value|default:'' }}">
+            {% if form.email.errors %}
+                <div class="error-message">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ form.email.errors.0 }}
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Select/Dropdown Example -->
+        <div class="form-group">
+            <label for="category" class="form-label">
+                Category <span class="required">*</span>
+            </label>
+            <select 
+                class="form-control form-select" 
+                id="category" 
+                name="category"
+                required>
+                <option value="">-- Select Category --</option>
+                <option value="option1">Option 1</option>
+                <option value="option2">Option 2</option>
+                <option value="option3">Option 3</option>
+            </select>
+            {% if form.category.errors %}
+                <div class="error-message">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ form.category.errors.0 }}
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Textarea Example -->
+        <div class="form-group">
+            <label for="description" class="form-label">
+                Description
+            </label>
+            <textarea 
+                class="form-control" 
+                id="description" 
+                name="description" 
+                rows="4"
+                placeholder="Enter description here...">{{ form.description.value|default:'' }}</textarea>
+            <small class="form-text">Optional: Add any additional information</small>
+        </div>
+
+        <!-- File Upload Example -->
+        <div class="form-group">
+            <label for="attachment" class="form-label">
+                Attachment
+            </label>
+            <input 
+                type="file" 
+                class="form-control" 
+                id="attachment" 
+                name="attachment"
+                accept="image/*,.pdf,.doc,.docx">
+            <small class="form-text">Accepted formats: Images, PDF, Word documents</small>
+        </div>
+
+        <!-- Checkbox Example -->
+        <div class="form-group">
+            <div class="checkbox-wrapper">
+                <input 
+                    type="checkbox" 
+                    id="agree" 
+                    name="agree"
+                    required>
+                <label for="agree" class="form-label" style="margin-bottom: 0;">
+                    I agree to the terms and conditions <span class="required">*</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Submit Button -->
+        <button type="submit" class="btn-submit">
+            <i class="fas fa-paper-plane"></i>
+            Submit Form
+        </button>
+
+        <!-- Cancel/Back Button -->
+        <a href="javascript:history.back()" class="btn-secondary">
+            <i class="fas fa-arrow-left"></i> Cancel
+        </a>
+    </form>
+</div>
+
+<!-- Optional: Form Validation JavaScript -->
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const form = document.getElementById('main-form');
+        
+        // Add form submission handler
+        form.addEventListener('submit', function(e) {
+            const submitBtn = form.querySelector('.btn-submit');
+            
+            // Disable submit button to prevent double submission
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting...';
+            
+            // If validation fails, re-enable the button
+            if (!form.checkValidity()) {
+                e.preventDefault();
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Form';
+            }
+        });
+
+        // Optional: Auto-refresh CSRF token (for long forms)
+        // This prevents CSRF token expiration on long-open pages
+        function refreshCSRFToken() {
+            fetch(window.location.href, {
+                method: 'GET',
+                credentials: 'same-origin'
+            })
+            .then(response => response.text())
+            .then(html => {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const newToken = doc.querySelector('[name=csrfmiddlewaretoken]');
+                const currentToken = form.querySelector('[name=csrfmiddlewaretoken]');
+                
+                if (newToken && currentToken) {
+                    currentToken.value = newToken.value;
+                }
+            })
+            .catch(err => console.log('CSRF token refresh failed:', err));
+        }
+
+        // Refresh CSRF token every 10 minutes
+        setInterval(refreshCSRFToken, 10 * 60 * 1000);
+    });
+</script>
+{% endblock %}

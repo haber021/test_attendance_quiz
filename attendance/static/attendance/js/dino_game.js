@@ -26,6 +26,9 @@ function showCustomAlert(title, message, details = null) {
         padding: 0;
         max-width: 500px;
         width: 90%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
         animation: slideIn 0.3s ease;
         overflow: hidden;
@@ -63,6 +66,8 @@ function showCustomAlert(title, message, details = null) {
     body.style.cssText = `
         padding: 24px;
         color: #333;
+        overflow-y: auto;
+        flex: 1;
     `;
 
     const messageEl = document.createElement('p');
@@ -102,6 +107,7 @@ function showCustomAlert(title, message, details = null) {
     const footer = document.createElement('div');
     footer.style.cssText = `
         padding: 0 24px 24px 24px;
+        flex-shrink: 0;
     `;
 
     const okButton = document.createElement('button');
@@ -190,9 +196,153 @@ function showCustomAlert(title, message, details = null) {
     document.addEventListener('keydown', escapeHandler);
 }
 
+// Function to open image in modal/lightbox
+function openImageModal(imageUrl) {
+    // Create modal overlay
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        animation: fadeIn 0.3s ease;
+        padding: 20px;
+    `;
+
+    // Create image container
+    const imageContainer = document.createElement('div');
+    imageContainer.style.cssText = `
+        max-width: 95%;
+        max-height: 95%;
+        position: relative;
+        animation: zoomIn 0.3s ease;
+    `;
+
+    // Create the image
+    const img = document.createElement('img');
+    img.src = imageUrl;
+    img.alt = 'Question image';
+    img.style.cssText = `
+        max-width: 100%;
+        max-height: 90vh;
+        border-radius: 8px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        display: block;
+    `;
+
+    // Create close button
+    const closeBtn = document.createElement('button');
+    closeBtn.innerHTML = '&times;';
+    closeBtn.style.cssText = `
+        position: absolute;
+        top: -15px;
+        right: -15px;
+        width: 40px;
+        height: 40px;
+        background: white;
+        color: #333;
+        border: none;
+        border-radius: 50%;
+        font-size: 28px;
+        font-weight: bold;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        line-height: 1;
+        padding: 0;
+    `;
+
+    closeBtn.onmouseover = () => {
+        closeBtn.style.background = '#f44336';
+        closeBtn.style.color = 'white';
+        closeBtn.style.transform = 'rotate(90deg) scale(1.1)';
+    };
+
+    closeBtn.onmouseout = () => {
+        closeBtn.style.background = 'white';
+        closeBtn.style.color = '#333';
+        closeBtn.style.transform = 'rotate(0deg) scale(1)';
+    };
+
+    closeBtn.onclick = () => {
+        overlay.style.animation = 'fadeOut 0.3s ease';
+        setTimeout(() => overlay.remove(), 300);
+    };
+
+    // Add hint text
+    const hint = document.createElement('div');
+    hint.style.cssText = `
+        position: fixed;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(255, 255, 255, 0.9);
+        color: #333;
+        padding: 10px 20px;
+        border-radius: 20px;
+        font-size: 14px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    `;
+    hint.textContent = 'Press ESC or click outside to close';
+
+    // Assemble the modal
+    imageContainer.appendChild(img);
+    imageContainer.appendChild(closeBtn);
+    overlay.appendChild(imageContainer);
+    overlay.appendChild(hint);
+
+    // Add CSS animations
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes zoomIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    `;
+    if (!document.querySelector('style[data-image-modal]')) {
+        style.setAttribute('data-image-modal', 'true');
+        document.head.appendChild(style);
+    }
+
+    // Add to page
+    document.body.appendChild(overlay);
+
+    // Close on overlay click (but not on image click)
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) {
+            overlay.style.animation = 'fadeOut 0.3s ease';
+            setTimeout(() => overlay.remove(), 300);
+        }
+    });
+
+    // Close on Escape key
+    const escapeHandler = (e) => {
+        if (e.key === 'Escape') {
+            overlay.style.animation = 'fadeOut 0.3s ease';
+            setTimeout(() => overlay.remove(), 300);
+            document.removeEventListener('keydown', escapeHandler);
+        }
+    };
+    document.addEventListener('keydown', escapeHandler);
+}
+
+// Wrap initialization in DOMContentLoaded to ensure DOM is ready
+document.addEventListener('DOMContentLoaded', function() {
 (function () {
     const root = document.getElementById('dino-game-root');
-    if (!root) return;
+    if (!root) {
+        console.warn('dino-game-root element not found. Skipping initialization.');
+        return;
+    }
 
     const screens = {
         lobby: document.getElementById('dino-lobby-screen'),
@@ -258,6 +408,7 @@ function showCustomAlert(title, message, details = null) {
     let currentQuestionType = '';
     let currentFolderId = '';
     let questionBank = [];
+    let hasFoldersButNoAttempts = false; // Track if folders exist but all are exhausted
     
     // Initialize currentSubject from the active pill
     function updateFolderList(subjectId) {
@@ -265,16 +416,42 @@ function showCustomAlert(title, message, details = null) {
         
         // Filter folders for the selected subject
         const subjectFolders = allFolders.filter(f => String(f.subject_id) === String(subjectId));
+        const availableFolders = subjectFolders.filter((folder) => {
+            if (!(folder.max_attempts > 0)) return true;
+            const attemptsLeft = folder.attempts_remaining !== null && folder.attempts_remaining !== undefined
+                ? folder.attempts_remaining
+                : folder.max_attempts;
+            return attemptsLeft > 0;
+        });
         
         // Clear existing folder pills
         folderListEl.innerHTML = '';
+        currentFolderId = '';
+        hasFoldersButNoAttempts = false;
+
+        if (availableFolders.length === 0) {
+            // Check if there are folders but all exhausted
+            if (subjectFolders.length > 0) {
+                hasFoldersButNoAttempts = true;
+                folderListEl.innerHTML = '<p class="text-danger small mb-0"><i class="bi bi-exclamation-triangle-fill"></i> All folders for this subject have no remaining attempts. Please contact your instructor.</p>';
+            } else {
+                folderListEl.innerHTML = '<p class="text-muted small mb-0">No folders configured for this subject. Quiz will use all available questions.</p>';
+            }
+            return;
+        }
         
         // Add folder pills
-        subjectFolders.forEach(folder => {
+        availableFolders.forEach((folder, index) => {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'dino-pill folder-pill';
             btn.setAttribute('data-folder-id', folder.id);
+            
+            // Make the first folder active by default
+            if (index === 0) {
+                btn.classList.add('active');
+                currentFolderId = folder.id;
+            }
             
             // Build detailed title with attempts info
             let titleText = folder.description || folder.name;
@@ -307,16 +484,18 @@ function showCustomAlert(title, message, details = null) {
             }
             
             btn.innerHTML = folderHTML;
+            
+            // Add quiz count badge if available
+            if (folder.quiz_count && folder.quiz_count > 0) {
+                const badge = document.createElement('span');
+                badge.className = 'quiz-count-badge';
+                badge.textContent = folder.quiz_count;
+                badge.title = `${folder.quiz_count} quiz${folder.quiz_count !== 1 ? 'zes' : ''} available`;
+                btn.appendChild(badge);
+            }
+            
             folderListEl.appendChild(btn);
         });
-        
-        // Reset folder selection to "All Folders"
-        if (folderGroupEl) {
-            folderGroupEl.querySelectorAll('.folder-pill').forEach(b => b.classList.remove('active'));
-            const allFoldersBtn = folderGroupEl.querySelector('[data-folder-id=""]');
-            if (allFoldersBtn) allFoldersBtn.classList.add('active');
-        }
-        currentFolderId = '';
     }
     
     async function loadSubjectsBySemester(semester) {
@@ -328,7 +507,8 @@ function showCustomAlert(title, message, details = null) {
             }
             
             const data = await response.json();
-            subjectCategories = data.subjects || [];
+            // Filter subjects to only show those with quizzes available
+            subjectCategories = (data.subjects || []).filter(subject => subject.quiz_count && subject.quiz_count > 0);
             allFolders = data.folders || [];
             
             // Update subject list UI
@@ -344,15 +524,29 @@ function showCustomAlert(title, message, details = null) {
                         btn.setAttribute('data-subject-id', subject.id);
                         btn.setAttribute('data-subject-code', subject.code);
                         btn.setAttribute('title', subject.semester);
+                        
+                        // Create quiz count badge
+                        const badge = document.createElement('span');
+                        badge.className = 'quiz-count-badge';
+                        badge.textContent = subject.quiz_count;
+                        badge.title = `${subject.quiz_count} quiz${subject.quiz_count !== 1 ? 'zes' : ''} available`;
+                        
                         btn.innerHTML = `${subject.name} (${subject.code}) <small class="ms-1 opacity-75">${subject.semester}</small>`;
+                        btn.appendChild(badge);
                         subjectListEl.appendChild(btn);
                     });
                     
-                    // Set current subject to first one
+                    // Auto-select first subject with quizzes
                     currentSubject = subjectCategories[0];
                     updateFolderList(currentSubject.id);
+                    
+                    // Enable the continue button since we have a subject selected
+                    const continueBtn = document.querySelector('[data-current-step="3"].step-next-btn');
+                    if (continueBtn) {
+                        continueBtn.disabled = false;
+                    }
                 } else {
-                    subjectListEl.innerHTML = '<p class="text-muted small mb-0">No subjects available for this semester.</p>';
+                    subjectListEl.innerHTML = '<p class="text-muted small mb-0">No quizzes available for this semester. Please check back later.</p>';
                     currentSubject = null;
                 }
             }
@@ -391,7 +585,10 @@ function showCustomAlert(title, message, details = null) {
 
     let quizTimerId = null;
     let gameTimerId = null;
+    let footerTimeSyncIntervalId = null;
     let startTime = null;
+    let timeLimitSeconds = 0;  // Time limit in seconds from folder settings
+    let remainingTimeSeconds = 0;  // Countdown timer
     
     // Settings from folder
     let timerEnabled = true;
@@ -415,15 +612,140 @@ function showCustomAlert(title, message, details = null) {
 
     function showScreen(name) {
         Object.values(screens).forEach((el) => el && el.classList.remove('active'));
+        
+        // Prevent showing game or review screens without proper setup
+        if ((name === 'game' || name === 'review') && !validateQuizSetup()) {
+            console.error('❌ Cannot show', name, 'screen - setup not complete');
+            name = 'lobby';
+        }
+        
         if (screens[name]) {
             screens[name].classList.add('active');
+            
+            // When showing lobby, reset to step 1 to force proper setup
+            if (name === 'lobby') {
+                // Clear any lingering quiz state
+                questionActive = false;
+                currentQuestion = null;
+                
+                // Ensure step 1 is shown when returning to lobby
+                setTimeout(() => {
+                    if (typeof showStep === 'function') {
+                        showStep(1);
+                    }
+                }, 10);
+            }
         }
+    }
+    
+    // Validate that all required quiz setup steps are completed
+    function validateQuizSetup() {
+        console.log('🔍 Validating quiz setup...');
+        
+        // Check if subject is selected (required)
+        if (!currentSubject) {
+            console.error('❌ Validation failed: No subject selected');
+            return false;
+        }
+        
+        // Check if semester is selected
+        const selectedSemester = document.querySelector('.semester-card.active');
+        if (!selectedSemester) {
+            console.error('❌ Validation failed: No semester selected');
+            return false;
+        }
+        
+        // Check if subject pill is active
+        const selectedSubjectPill = document.querySelector('.subject-pill.active');
+        if (!selectedSubjectPill) {
+            console.error('❌ Validation failed: No subject pill selected');
+            return false;
+        }
+        
+        console.log('✅ Quiz setup validation passed');
+        console.log('  - Subject:', currentSubject.name);
+        console.log('  - Semester:', selectedSemester.getAttribute('data-semester'));
+        return true;
     }
 
     function formatTime(seconds) {
         const m = Math.floor(seconds / 60);
         const s = Math.floor(seconds % 60);
         return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    // Function to show quiz instruction modal before starting
+    function showQuizInstructionModal() {
+        // Load questions first to get accurate count
+        loadQuestions().then(() => {
+            if (questionBank.length === 0) {
+                return;
+            }
+
+            const modal = document.getElementById('quizInstructionModal');
+            if (!modal) {
+                console.error('Quiz instruction modal not found');
+                startGame(); // Fallback to starting directly
+                return;
+            }
+            
+            // Get current folder to check timer settings
+            let timerMinutes = '∞ (No time limit)';
+            let hasTimeLimit = false;
+            
+            if (currentFolderId) {
+                const folder = allFolders.find(f => String(f.id) === String(currentFolderId));
+                if (folder && folder.timer_enabled && folder.timer_minutes > 0) {
+                    timerMinutes = `${folder.timer_minutes} minute${folder.timer_minutes !== 1 ? 's' : ''}`;
+                    hasTimeLimit = true;
+                }
+            }
+            
+            // Update modal content
+            const quizTimeDisplay = document.getElementById('quiz-time-display');
+            const quizQuestionCount = document.getElementById('quiz-question-count');
+            const quizDurationText = document.getElementById('quiz-duration-text');
+            
+            if (quizTimeDisplay) {
+                quizTimeDisplay.textContent = timerMinutes;
+            }
+            
+            if (quizQuestionCount) {
+                quizQuestionCount.textContent = `${questionBank.length} question${questionBank.length !== 1 ? 's' : ''}`;
+            }
+            
+            if (quizDurationText) {
+                if (!hasTimeLimit) {
+                    quizDurationText.innerHTML = `You have <strong id="quiz-time-display">${timerMinutes}</strong> for this quiz. Take your time!`;
+                } else {
+                    quizDurationText.innerHTML = `You will have <strong id="quiz-time-display">${timerMinutes}</strong> to complete this quiz.`;
+                }
+            }
+            
+            // Show the modal
+            const bsModal = new bootstrap.Modal(modal);
+            bsModal.show();
+            
+            // Setup confirm button
+            const confirmBtn = document.getElementById('confirmStartQuiz');
+            if (confirmBtn) {
+                // Remove existing event listeners by cloning
+                const newConfirmBtn = confirmBtn.cloneNode(true);
+                confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+                
+                // Add new event listener
+                newConfirmBtn.addEventListener('click', () => {
+                    bsModal.hide();
+                    setTimeout(() => {
+                        if (isMobileDevice()) {
+                            history.pushState({ screen: 'game', quiz: true }, '', window.location.href);
+                            console.log('📱 Mobile: Added history state for quiz');
+                        }
+                        startGame();
+                    }, 300); // Small delay for modal animation
+                });
+            }
+        });
     }
 
     function resetState() {
@@ -434,13 +756,28 @@ function showCustomAlert(title, message, details = null) {
         playerState.answers = [];
         questionActive = false;
         currentQuestion = null;
-        scoreEl.textContent = '0';
-        questionCountEl.textContent = '0/' + MAX_QUESTIONS;
-        timeEl.textContent = '00:00';
+        if (scoreEl) scoreEl.textContent = '0';
+        if (questionCountEl) questionCountEl.textContent = '0/' + MAX_QUESTIONS;
+        if (timeEl) timeEl.textContent = '00:00';
         if (quizPanelEl) quizPanelEl.style.display = 'block';
     }
 
     async function startGame() {
+        // CRITICAL: Validate quiz setup before starting
+        // Ensure user has completed all required setup steps
+        if (!validateQuizSetup()) {
+            console.error('❌ Quiz setup validation failed - redirecting to lobby');
+            showScreen('lobby');
+            showStep(1);
+            showCustomAlert('Setup Required', 'Please complete the quiz setup steps before starting!');
+            return;
+        }
+        
+        console.log('✅ Quiz setup validated - starting game');
+        console.log('  Subject:', currentSubject.name);
+        console.log('  Folder:', currentFolderId || 'All folders');
+        console.log('  Question Type:', currentQuestionType || 'All types');
+        
         resetState();
         await loadQuestions();
         
@@ -450,33 +787,31 @@ function showCustomAlert(title, message, details = null) {
             return;
         }
         
+        // Always show all questions at once
+        // Disable per-question timer behavior for all-at-once mode
+        const originalTimerEnabled = timerEnabled;
+        timerEnabled = false;
+
+        // Pre-populate answers with all questions (no selection yet)
+        playerState.totalQuestions = questionBank.length;
+        playerState.answers = questionBank.map((q) => ({
+            question: q,
+            selectedOption: null,
+            isCorrect: false,
+            timeTaken: 0,
+            timestamp: Date.now()
+        }));
+
+        // Display all questions in game screen
         showScreen('game');
         startTime = Date.now();
-        
-        // Generate session key for screenshot protection
-        const sessionKey = 'quiz_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-        
-        // Start screenshot protection for quiz mode
-        if (typeof window.startScreenshotProtection === 'function') {
-            window.startScreenshotProtection(sessionKey, 'quiz');
-        }
-        
-        // Start screenshot detection (mobile)
-        if (typeof window.startScreenshotDetection === 'function') {
-            window.startScreenshotDetection(sessionKey, currentSubject?.id, currentFolderId);
-        }
-        
-        // Save initial quiz state
-        if (typeof window.saveQuizState === 'function') {
-            window.saveQuizState();
-        }
         
         // Start timer update
         if (gameTimerId) clearInterval(gameTimerId);
         gameTimerId = setInterval(updateTimer, 1000);
         
-        // Show first question
-        beginQuestion();
+        // Render all questions at once
+        renderAllQuestions();
     }
 
     function showNoQuestionsNotification() {
@@ -504,9 +839,12 @@ function showCustomAlert(title, message, details = null) {
             padding: 0;
             max-width: 550px;
             width: 90%;
+            max-height: 90vh;
             box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4);
             animation: slideIn 0.3s ease;
             overflow: hidden;
+            display: flex;
+            flex-direction: column;
         `;
 
         // Create header
@@ -515,7 +853,49 @@ function showCustomAlert(title, message, details = null) {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             padding: 32px 24px;
             text-align: center;
+            position: relative;
+            flex-shrink: 0;
         `;
+        
+        // Create close button
+        const closeButton = document.createElement('button');
+        closeButton.innerHTML = '×';
+        closeButton.style.cssText = `
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            font-size: 28px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-weight: 300;
+        `;
+        
+        closeButton.onmouseover = () => {
+            closeButton.style.background = 'rgba(255, 255, 255, 0.3)';
+            closeButton.style.transform = 'scale(1.1)';
+        };
+        
+        closeButton.onmouseout = () => {
+            closeButton.style.background = 'rgba(255, 255, 255, 0.2)';
+            closeButton.style.transform = 'scale(1)';
+        };
+        
+        closeButton.onclick = () => {
+            overlay.style.animation = 'fadeOut 0.3s ease';
+            setTimeout(() => overlay.remove(), 300);
+        };
+        
+        header.appendChild(closeButton);
         
         const icon = document.createElement('div');
         icon.innerHTML = '📚';
@@ -542,6 +922,9 @@ function showCustomAlert(title, message, details = null) {
         body.style.cssText = `
             padding: 32px 24px;
             color: #333;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
         `;
 
         const message = document.createElement('p');
@@ -606,6 +989,7 @@ function showCustomAlert(title, message, details = null) {
             padding: 0 24px 32px 24px;
             display: flex;
             gap: 12px;
+            flex-shrink: 0;
         `;
 
         const backButton = document.createElement('button');
@@ -706,18 +1090,53 @@ function showCustomAlert(title, message, details = null) {
     }
 
     function updateTimer() {
-        const elapsed = (Date.now() - startTime) / 1000;
-        timeEl.textContent = formatTime(elapsed);
+        if (timeLimitSeconds > 0) {
+            // Countdown mode - timer has a limit
+            const elapsed = (Date.now() - startTime) / 1000;
+            remainingTimeSeconds = Math.max(0, timeLimitSeconds - elapsed);
+            
+            if (timeEl) {
+                timeEl.textContent = formatTime(remainingTimeSeconds);
+                
+                // Change color when time is running out
+                if (remainingTimeSeconds <= 60) {
+                    timeEl.style.color = '#dc2626';  // Red for last minute
+                } else if (remainingTimeSeconds <= 300) {
+                    timeEl.style.color = '#f59e0b';  // Orange for last 5 minutes
+                } else {
+                    timeEl.style.color = '#10b981';  // Green
+                }
+            }
+            
+            // Auto-submit when time runs out
+            if (remainingTimeSeconds <= 0) {
+                if (gameTimerId) clearInterval(gameTimerId);
+                showCustomAlert(
+                    'Time\'s Up!',
+                    'The quiz time limit has been reached. Your answers will be submitted automatically.',
+                    {}
+                );
+                // Auto-submit after a brief delay
+                setTimeout(() => {
+                    const submitBtn = document.getElementById('submit-all-answers-btn');
+                    if (submitBtn) {
+                        submitBtn.click();
+                    }
+                }, 2000);
+            }
+        } else {
+            // Count-up mode - no time limit
+            const elapsed = (Date.now() - startTime) / 1000;
+            if (timeEl) {
+                timeEl.textContent = formatTime(elapsed);
+                timeEl.style.color = '#10b981';  // Green
+            }
+        }
     }
 
     async function endGame() {
         if (gameTimerId) clearInterval(gameTimerId);
         if (quizTimerId) clearInterval(quizTimerId);
-        
-        // Clear quiz state when game ends
-        if (typeof window.clearQuizState === 'function') {
-            window.clearQuizState();
-        }
         
         // If timer is disabled, go to review screen; otherwise save and show results
         if (!timerEnabled) {
@@ -725,14 +1144,6 @@ function showCustomAlert(title, message, details = null) {
         } else {
             // Timer enabled mode - batch save all answers now
             const savingIndicator = showPersistentIndicator('💾 Saving your answers...', 'info');
-            
-            // Stop screenshot protection when game ends
-            if (typeof window.stopScreenshotProtection === 'function') {
-                window.stopScreenshotProtection();
-            }
-            if (typeof window.stopScreenshotDetection === 'function') {
-                window.stopScreenshotDetection();
-            }
             
             // Calculate final total score from all answers
             let finalScore = 0;
@@ -747,7 +1158,7 @@ function showCustomAlert(title, message, details = null) {
             // Update playerState with final calculated values
             playerState.score = finalScore;
             playerState.correct = correctCount;
-            scoreEl.textContent = finalScore.toString();
+            if (scoreEl) scoreEl.textContent = finalScore.toString();
             
             // Prepare all answers for batch save with final score
             const answersToSave = playerState.answers.map(answer => ({
@@ -812,7 +1223,14 @@ function showCustomAlert(title, message, details = null) {
                 showAnswerFeedback = data.show_answer_feedback !== undefined ? data.show_answer_feedback : false;
                 enableNextButton = data.enable_next_button !== undefined ? data.enable_next_button : false;
                 
+                // Get time limit in minutes and convert to seconds
+                const timeLimitMinutes = data.time_limit_minutes !== undefined ? data.time_limit_minutes : 0;
+                timeLimitSeconds = timeLimitMinutes * 60;  // Convert to seconds
+                remainingTimeSeconds = timeLimitSeconds;
+                
                 console.log('Timer enabled:', timerEnabled);
+                console.log('Time limit (minutes):', timeLimitMinutes);
+                console.log('Time limit (seconds):', timeLimitSeconds);
                 console.log('Show answer feedback:', showAnswerFeedback);
                 console.log('Enable next button:', enableNextButton);
                 
@@ -881,6 +1299,271 @@ function showCustomAlert(title, message, details = null) {
         return question;
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(value) {
+        return escapeHtml(value);
+    }
+
+    function renderAllQuestions() {
+        const container = document.getElementById('all-questions-container');
+        const submitBtn = document.getElementById('submit-all-answers-btn');
+        
+        if (!container) {
+            console.error('all-questions-container not found');
+            return;
+        }
+        
+        console.log('Rendering all questions:', questionBank.length);
+        
+        container.innerHTML = '';
+        
+        // Update question count in header
+        if (questionCountEl) {
+            questionCountEl.textContent = `0/${questionBank.length}`;
+        }
+        
+        // Sync footer time with header time
+        const timeFooterEl = document.getElementById('dino-time-footer');
+        if (timeFooterEl && timeEl) {
+            if (footerTimeSyncIntervalId) {
+                clearInterval(footerTimeSyncIntervalId);
+            }
+            footerTimeSyncIntervalId = setInterval(() => {
+                timeFooterEl.textContent = timeEl.textContent;
+            }, 1000);
+        }
+        
+        // Group questions by type
+        const questionsByType = {};
+        const questionTypeLabels = {
+            'multiple_choice': 'MULTIPLE CHOICE: Choose the correct answer that best describes the following statements.',
+            'true_false': 'TRUE OR FALSE: Determine whether the following statements are true or false.',
+            'identification': 'IDENTIFICATION: Provide the correct term or answer for the following.',
+            'fill_blank': 'FILL IN THE BLANKS: Complete the following statements with the correct words.'
+        };
+        
+        questionBank.forEach((question, index) => {
+            const qType = question.question_type || 'multiple_choice';
+            if (!questionsByType[qType]) {
+                questionsByType[qType] = [];
+            }
+            questionsByType[qType].push({ question, originalIndex: index });
+        });
+        
+        // Render questions grouped by type
+        let globalQuestionNumber = 0;
+        Object.keys(questionsByType).forEach(qType => {
+            const questions = questionsByType[qType];
+            
+            // Create question type section
+            const typeSection = document.createElement('div');
+            typeSection.className = 'question-type-section';
+            
+            // Add purple header for this question type
+            const typeHeader = document.createElement('div');
+            typeHeader.className = 'question-type-header';
+            typeHeader.innerHTML = `
+                <h5>${questionTypeLabels[qType] || 'QUESTIONS'}</h5>
+            `;
+            typeSection.appendChild(typeHeader);
+            
+            // Render each question in this type
+            questions.forEach(({ question, originalIndex }) => {
+                globalQuestionNumber++;
+                
+                const questionCard = document.createElement('div');
+                questionCard.className = 'quiz-question-card';
+                
+                const questionText = question.question || 'Question text not available';
+                const options = question.options || [];
+                const imageUrl = question.image || null;
+                const points = question.points || 1;
+                const savedAnswer = playerState.answers[originalIndex]?.selectedOption?.key;
+
+                questionCard.innerHTML = `
+                    <div class="quiz-question-text">
+                        <span class="quiz-question-number">${globalQuestionNumber}</span>
+                        <span style="flex: 1;">${escapeHtml(questionText)}</span>
+                        <span class="quiz-question-points">${points} point${points !== 1 ? 's' : ''}</span>
+                    </div>
+                    ${imageUrl ? `
+                        <div class="question-image mb-3" style="text-align: center; position: relative;">
+                            <img src="${imageUrl}" 
+                                 alt="Question image" 
+                                 class="question-img-clickable" 
+                                 data-image-url="${imageUrl}"
+                                 style="max-width: 100%; max-height: 400px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); cursor: zoom-in; transition: transform 0.2s; display: block; margin: 0 auto;">
+                            <div style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; pointer-events: none;">
+                                <i class="bi bi-zoom-in"></i> Click to enlarge
+                            </div>
+                        </div>
+                    ` : ''}
+                    <div class="question-options" data-question-index="${originalIndex}">
+                        ${options.length > 0 ? options.map((opt, optIndex) => `
+                            <div class="quiz-option">
+                                <input type="radio" 
+                                       id="q${originalIndex}_opt${optIndex}" 
+                                       name="question_${originalIndex}" 
+                                       data-question-index="${originalIndex}"
+                                       data-option-key="${escapeAttr(opt.key)}"
+                                       value="${escapeAttr(opt.key)}"
+                                       ${savedAnswer && String(savedAnswer) === String(opt.key) ? 'checked' : ''}>
+                                <label class="quiz-option-label" for="q${originalIndex}_opt${optIndex}">
+                                    <span class="quiz-option-marker"></span>
+                                    <span class="quiz-option-prefix">${escapeHtml(opt.key)}</span>
+                                    <span style="flex: 1;">${escapeHtml(opt.text || '')}</span>
+                                </label>
+                            </div>
+                        `).join('') : '<div class="text-muted small">No options available for this question.</div>'}
+                    </div>
+                `;
+                
+                typeSection.appendChild(questionCard);
+            });
+            
+            container.appendChild(typeSection);
+        });
+        
+        console.log('Questions rendered, adding event listeners');
+        
+        // Add click handlers for all radio inputs
+        container.querySelectorAll('input[type="radio"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                const questionIndex = parseInt(this.dataset.questionIndex || '', 10);
+                const optionKey = String(this.dataset.optionKey || '');
+                if (!Number.isInteger(questionIndex) || questionIndex < 0 || !optionKey) {
+                    return;
+                }
+                
+                console.log('Option selected:', questionIndex, optionKey);
+                
+                // Store the answer
+                const question = questionBank[questionIndex];
+                if (!question || !Array.isArray(question.options)) {
+                    return;
+                }
+                const selectedOption = question.options.find(opt => String(opt.key) === optionKey);
+                if (!selectedOption) {
+                    return;
+                }
+                
+                if (!playerState.answers[questionIndex]) {
+                    playerState.answers[questionIndex] = {};
+                }
+                
+                playerState.answers[questionIndex] = {
+                    question: question,
+                    selectedOption: selectedOption,
+                    isCorrect: selectedOption ? selectedOption.correct : false,
+                    timeTaken: 0,
+                    timestamp: Date.now()
+                };
+                
+                console.log('Answer stored:', playerState.answers[questionIndex]);
+                
+                // Update progress count
+                const answeredCount = playerState.answers.filter(a => a && a.selectedOption).length;
+                if (questionCountEl) {
+                    questionCountEl.textContent = `${answeredCount}/${questionBank.length}`;
+                }
+            });
+        });
+        // Add click handlers for images to open in modal
+        container.querySelectorAll('.question-img-clickable').forEach(img => {
+            img.addEventListener('click', function() {
+                const imageUrl = this.dataset.imageUrl;
+                if (imageUrl) {
+                    openImageModal(imageUrl);
+                }
+            });
+            
+            // Add hover effect
+            img.addEventListener('mouseenter', function() {
+                this.style.transform = 'scale(1.02)';
+            });
+            
+            img.addEventListener('mouseleave', function() {
+                this.style.transform = 'scale(1)';
+            });
+        });
+        
+        // Submit button handler
+        if (submitBtn) {
+            submitBtn.onclick = async function() {
+                const answeredCount = playerState.answers.filter(a => a && a.selectedOption).length;
+                
+                console.log('Submit clicked, answered:', answeredCount, 'total:', questionBank.length);
+                
+                if (answeredCount < questionBank.length) {
+                    const unanswered = questionBank.length - answeredCount;
+                    if (!confirm(`You have ${unanswered} unanswered question(s). Submit anyway?`)) {
+                        return;
+                    }
+                }
+                
+                // Stop timer
+                if (gameTimerId) clearInterval(gameTimerId);
+                if (quizTimerId) clearInterval(quizTimerId);
+                
+                // Calculate scores
+                playerState.correct = playerState.answers.filter(a => a && a.isCorrect).length;
+                playerState.score = playerState.correct;
+                playerState.totalQuestions = questionBank.length;
+                
+                console.log('Correct answers:', playerState.correct);
+                console.log('Score:', playerState.score);
+                
+                // Show saving indicator
+                const savingIndicator = showPersistentIndicator('💾 Submitting your answers...', 'info');
+                
+                // Store final score for use in all answers
+                const finalScore = playerState.score;
+                
+                // Prepare all answers for batch save with final score
+                const answersToSave = playerState.answers
+                    .filter(answer => answer && answer.question && typeof answer.question.id !== 'undefined')
+                    .map(answer => ({
+                    question_id: answer.question.id,
+                    is_correct: answer.isCorrect,
+                    game_score: finalScore,
+                    time_taken: answer.timeTaken || 0,
+                    timestamp: answer.timestamp || Date.now()
+                }));
+                
+                // Batch save all answers
+                if (answersToSave.length > 0) {
+                    console.log(`✨ Batch saving ${answersToSave.length} answers...`);
+                    const result = await batchSaveAnswers(answersToSave);
+                    
+                    if (result.success) {
+                        updatePersistentIndicator(savingIndicator, '✅ All answers saved!', 'success');
+                    } else {
+                        updatePersistentIndicator(savingIndicator, '⚠️ Some answers may not be saved', 'warning');
+                    }
+                    
+                    setTimeout(() => closePersistentIndicator(savingIndicator), 2000);
+                }
+                
+                // Clear backup since we successfully saved
+                clearAnswersBackup();
+                
+                // Show results screen
+                await buildResults();
+                showScreen('results');
+            };
+        }
+        
+        console.log('All event listeners added');
+    }
+
     function beginQuestion() {
         // Check if we've reached max questions
         if (playerState.totalQuestions >= MAX_QUESTIONS) {
@@ -895,10 +1578,13 @@ function showCustomAlert(title, message, details = null) {
             endGame();
             return;
         }
+        // Increment counters AFTER successfully getting a question
         playerState.totalQuestions += 1;
         playerState.questionIndex += 1;
         playerState.questionStartTime = Date.now();  // Track when question started
-        questionCountEl.textContent = playerState.totalQuestions + '/' + MAX_QUESTIONS;
+        
+        // Always use totalQuestions for display to ensure consistency
+        if (questionCountEl) questionCountEl.textContent = playerState.totalQuestions + '/' + MAX_QUESTIONS;
         
         // Reset selected option for new question
         currentSelectedOption = null;
@@ -1021,7 +1707,7 @@ function showCustomAlert(title, message, details = null) {
             playerState.correct += 1;
             playerState.score += 1;  // 1 point per correct answer
         }
-        scoreEl.textContent = playerState.score.toString();
+        if (scoreEl) scoreEl.textContent = playerState.score.toString();
         
         // Save answer to backend if timer is enabled OR on mobile devices
         if (timerEnabled || isMobileDevice()) {
@@ -1177,7 +1863,7 @@ function showCustomAlert(title, message, details = null) {
                     playerState.score += 1;  // 1 point per correct answer
                 }
 
-                scoreEl.textContent = playerState.score.toString();
+                if (scoreEl) scoreEl.textContent = playerState.score.toString();
                 
                 // Reset button styles
                 optionButtons.forEach((btn) => {
@@ -1194,26 +1880,40 @@ function showCustomAlert(title, message, details = null) {
     }
 
     function showReviewScreen() {
+        // Validate setup before showing review screen
+        if (!currentSubject && playerState.answers.length === 0) {
+            console.error('❌ Cannot show review screen without setup');
+            showScreen('lobby');
+            showStep(1);
+            return;
+        }
         if (!reviewListEl) return;
         
         reviewListEl.innerHTML = '';
         
-        // Generate session key for screenshot protection in review mode
-        const reviewSessionKey = 'review_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-        
-        // Start screenshot protection for review mode
-        if (typeof window.startScreenshotProtection === 'function') {
-            window.startScreenshotProtection(reviewSessionKey, 'review');
-        }
-        
-        // Start screenshot detection in review mode
-        if (typeof window.startScreenshotDetection === 'function') {
-            window.startScreenshotDetection(reviewSessionKey, currentSubject?.id, currentFolderId);
+        // Start timer if in "all questions" mode and timer hasn't started yet
+        if (cfg.showAllQuestions && !startTime) {
+            startTime = Date.now();
+            if (gameTimerId) clearInterval(gameTimerId);
+            gameTimerId = setInterval(updateTimer, 1000);
         }
         
         // Show time taken
-        if (reviewTimeEl) {
-            reviewTimeEl.textContent = timeEl.textContent;
+        if (reviewTimeEl && timeEl) {
+            reviewTimeEl.textContent = timeEl.textContent || '00:00';
+        }
+        
+        // Update UI text for "all questions at once" mode
+        if (cfg.showAllQuestions) {
+            const titleText = document.getElementById('review-title-text');
+            const subtitleText = document.getElementById('review-subtitle-text');
+            const instructions = document.getElementById('review-instructions');
+            
+            if (titleText) titleText.innerHTML = 'Answer All Questions';
+            if (subtitleText) subtitleText.textContent = 'Select your answer for each question';
+            if (instructions) {
+                instructions.innerHTML = '<i class="bi bi-info-circle"></i> <strong>Quiz Mode:</strong> Select one answer for each question below. Click any option to select it. Submit when you\'re ready.';
+            }
         }
         
         // Build review list
@@ -1236,7 +1936,15 @@ function showCustomAlert(title, message, details = null) {
             questionText.style.cssText = 'font-size: 1.125rem; font-weight: 500; margin-bottom: 16px; color: #1f2937;';
             questionText.textContent = answer.question.question;
             reviewItem.appendChild(questionText);
-            
+
+            // Question image (if available)
+            if (answer.question.image) {
+                const questionImage = document.createElement('div');
+                questionImage.style.cssText = 'margin-bottom: 16px; text-align: center;';
+                questionImage.innerHTML = `<img src="${answer.question.image}" alt="Question image" style="max-width: 100%; max-height: 400px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">`;
+                reviewItem.appendChild(questionImage);
+            }
+
             // Options
             const optionsContainer = document.createElement('div');
             optionsContainer.style.cssText = 'display: flex; flex-direction: column; gap: 8px;';
@@ -1295,16 +2003,6 @@ function showCustomAlert(title, message, details = null) {
     async function submitReviewAnswers() {
         // Show saving indicator
         const savingIndicator = showPersistentIndicator('💾 Submitting your answers...', 'info');
-        
-        // Stop screenshot protection when submitting answers
-        if (typeof window.stopScreenshotProtection === 'function') {
-            window.stopScreenshotProtection();
-        }
-        
-        // Stop screenshot detection
-        if (typeof window.stopScreenshotDetection === 'function') {
-            window.stopScreenshotDetection();
-        }
         
         // Calculate final score and correct answers
         playerState.score = 0;
@@ -1510,7 +2208,7 @@ function showCustomAlert(title, message, details = null) {
                 
                 // Try to save queue to localStorage for persistence
                 try {
-                    localStorage.setItem('answer_save_queue', JSON.stringify(answerSaveQueue));
+                    localStorage.setItem(ANSWER_QUEUE_KEY, JSON.stringify(answerSaveQueue));
                 } catch (e) {
                     console.warn('Failed to persist answer queue:', e);
                 }
@@ -1647,9 +2345,9 @@ function showCustomAlert(title, message, details = null) {
         // Update localStorage with remaining queue
         try {
             if (answerSaveQueue.length > 0) {
-                localStorage.setItem('answer_save_queue', JSON.stringify(answerSaveQueue));
+                localStorage.setItem(ANSWER_QUEUE_KEY, JSON.stringify(answerSaveQueue));
             } else {
-                localStorage.removeItem('answer_save_queue');
+                localStorage.removeItem(ANSWER_QUEUE_KEY);
             }
         } catch (e) {
             console.warn('Failed to update answer queue:', e);
@@ -1666,7 +2364,7 @@ function showCustomAlert(title, message, details = null) {
     // Restore answer save queue from localStorage on page load
     function restoreAnswerSaveQueue() {
         try {
-            const savedQueue = localStorage.getItem('answer_save_queue');
+            const savedQueue = localStorage.getItem(ANSWER_QUEUE_KEY);
             if (savedQueue) {
                 answerSaveQueue = JSON.parse(savedQueue);
                 console.log(`Restored ${answerSaveQueue.length} queued answer saves`);
@@ -1699,20 +2397,145 @@ function showCustomAlert(title, message, details = null) {
             : 0;
 
         performanceListEl.innerHTML = '';
+        
+        // Summary section
+        const summaryContainer = document.createElement('div');
+        summaryContainer.style.cssText = `
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 24px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        `;
+        
         const perfItems = [
             `Total Questions: ${playerState.totalQuestions}`,
             `Correct Answers: ${playerState.correct}`,
             `Wrong Answers: ${playerState.totalQuestions - playerState.correct}`,
             `Accuracy: ${accuracy}%`,
             `Total Score: ${playerState.score}`,
-            `Time Taken: ${timeEl.textContent}`,
+            `Time Taken: ${timeEl ? timeEl.textContent : '00:00'}`,
         ];
+        
         perfItems.forEach((txt) => {
             const li = document.createElement('li');
             li.textContent = txt;
             li.style.fontSize = '1.1rem';
             li.style.padding = '8px 0';
-            performanceListEl.appendChild(li);
+            li.style.listStyle = 'none';
+            summaryContainer.appendChild(li);
+        });
+        
+        performanceListEl.appendChild(summaryContainer);
+        
+        // Add detailed question-by-question breakdown
+        const breakdownTitle = document.createElement('h5');
+        breakdownTitle.textContent = 'Question Breakdown';
+        breakdownTitle.style.cssText = `
+            margin-top: 24px;
+            margin-bottom: 16px;
+            color: #1f2937;
+            font-weight: 600;
+        `;
+        performanceListEl.appendChild(breakdownTitle);
+        
+        // Show each question with answer
+        playerState.answers.forEach((answer, index) => {
+            if (!answer || !answer.question) return;
+            
+            const questionCard = document.createElement('div');
+            const isCorrect = answer.isCorrect;
+            
+            questionCard.style.cssText = `
+                background: ${isCorrect ? '#f0fdf4' : '#fef2f2'};
+                border: 2px solid ${isCorrect ? '#10b981' : '#ef4444'};
+                border-radius: 8px;
+                padding: 16px;
+                margin-bottom: 12px;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            `;
+            
+            const questionNumber = document.createElement('div');
+            questionNumber.style.cssText = `
+                font-weight: 700;
+                font-size: 0.9rem;
+                color: ${isCorrect ? '#059669' : '#dc2626'};
+                margin-bottom: 8px;
+            `;
+            questionNumber.innerHTML = `
+                <span style="display: inline-flex; align-items: center; gap: 8px;">
+                    ${isCorrect ? '✅' : '❌'} Question ${index + 1}
+                    <span style="font-size: 0.85rem; font-weight: 500;">${isCorrect ? 'Correct' : 'Wrong'}</span>
+                </span>
+            `;
+            
+            const questionText = document.createElement('div');
+            questionText.style.cssText = `
+                color: #374151;
+                font-size: 1rem;
+                margin-bottom: 12px;
+                font-weight: 500;
+            `;
+            questionText.textContent = answer.question.question || 'Question text not available';
+
+            // Question image (if available)
+            const questionImage = document.createElement('div');
+            if (answer.question.image) {
+                questionImage.style.cssText = 'margin-bottom: 12px; text-align: center;';
+                questionImage.innerHTML = `<img src="${answer.question.image}" alt="Question image" style="max-width: 100%; max-height: 300px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">`;
+            }
+
+            const answerInfo = document.createElement('div');
+            answerInfo.style.cssText = `
+                font-size: 0.95rem;
+                line-height: 1.6;
+            `;
+            
+            if (answer.selectedOption) {
+                const yourAnswer = document.createElement('div');
+                yourAnswer.style.marginBottom = '8px';
+                yourAnswer.innerHTML = `
+                    <strong>Your Answer:</strong> 
+                    <span style="color: ${isCorrect ? '#059669' : '#dc2626'};">
+                        ${answer.selectedOption.key}. ${answer.selectedOption.text || ''}
+                    </span>
+                `;
+                answerInfo.appendChild(yourAnswer);
+            } else {
+                const noAnswer = document.createElement('div');
+                noAnswer.style.cssText = 'color: #6b7280; font-style: italic; margin-bottom: 8px;';
+                noAnswer.textContent = 'No answer selected';
+                answerInfo.appendChild(noAnswer);
+            }
+            
+            // Correct answer display removed for security purposes
+            // This prevents answer sharing and maintains quiz integrity
+            /*
+            // Show correct answer if wrong
+            if (!isCorrect && answer.question.options) {
+                const correctOption = answer.question.options.find(opt => opt.correct);
+                if (correctOption) {
+                    const correctAnswer = document.createElement('div');
+                    correctAnswer.innerHTML = `
+                        <strong style="color: #059669;">Correct Answer:</strong> 
+                        <span style="color: #059669;">
+                            ${correctOption.key}. ${correctOption.text || ''}
+                        </span>
+                    `;
+                    answerInfo.appendChild(correctAnswer);
+                }
+            }
+            */
+            
+            questionCard.appendChild(questionNumber);
+            questionCard.appendChild(questionText);
+            if (answer.question.image) {
+                questionCard.appendChild(questionImage);
+            }
+            questionCard.appendChild(answerInfo);
+            
+            performanceListEl.appendChild(questionCard);
         });
         
         // Call API to complete quiz and update attempts
@@ -1815,6 +2638,31 @@ function showCustomAlert(title, message, details = null) {
             console.log('=== Start Quiz Clicked ===');
             console.log('currentSubject before check:', currentSubject);
             
+            // Validate that user has completed all required steps
+            // Step 1: Academic Year (always set by default)
+            const academicYearDisplay = document.getElementById('academic-year-display');
+            if (!academicYearDisplay || !academicYearDisplay.textContent.trim()) {
+                showCustomAlert('Step 1 Required', 'Please complete Step 1: Academic Year selection');
+                showStep(1);
+                return;
+            }
+            
+            // Step 2: Semester selection
+            const selectedSemester = document.querySelector('.semester-card.active');
+            if (!selectedSemester) {
+                showCustomAlert('Step 2 Required', 'Please complete Step 2: Select a semester');
+                showStep(2);
+                return;
+            }
+            
+            // Step 3: Subject selection (required)
+            const selectedSubject = document.querySelector('.subject-pill.active');
+            if (!selectedSubject) {
+                showCustomAlert('Step 3 Required', 'Please complete Step 3: Select a subject');
+                showStep(3);
+                return;
+            }
+            
             if (!currentSubject) {
                 console.log('currentSubject is null, attempting to re-initialize...');
                 initializeCurrentSubject();
@@ -1822,32 +2670,56 @@ function showCustomAlert(title, message, details = null) {
             
             if (!currentSubject) {
                 console.error('❌ Still no subject after re-initialization');
-                alert('Please select a subject first!\n\nIf you already selected one, please refresh the page.');
+                showCustomAlert('Subject Required', 'Please select a subject first! If you already selected one, please refresh the page.');
+                showStep(3);
+                return;
+            }
+
+            // Check if there are folders but all have no attempts
+            if (hasFoldersButNoAttempts) {
+                showCustomAlert('No Attempts Available', 'All folders for this subject have no remaining attempts. Please contact your instructor or select a different subject.');
+                showStep(4);
                 return;
             }
             
-            console.log('✓ Starting quiz with subject:', currentSubject);
-            
-            // On mobile, add history entry for better back button handling
-            if (isMobileDevice()) {
-                // Push a state entry so back button can be handled
-                history.pushState({ screen: 'game', quiz: true }, '', window.location.href);
-                console.log('📱 Mobile: Added history state for quiz');
+            if (currentFolderId) {
+                const selectedFolder = allFolders.find((f) => String(f.id) === String(currentFolderId));
+                if (selectedFolder && selectedFolder.max_attempts > 0) {
+                    const attemptsLeft = selectedFolder.attempts_remaining !== null && selectedFolder.attempts_remaining !== undefined
+                        ? selectedFolder.attempts_remaining
+                        : selectedFolder.max_attempts;
+                    if (attemptsLeft <= 0) {
+                        showCustomAlert('No Attempts Remaining', 'This folder has no attempts left. Please choose another folder or continue without a folder filter.');
+                        showStep(4);
+                        return;
+                    }
+                }
             }
             
-            startGame();
+            // Show instruction modal before starting quiz
+            showQuizInstructionModal();
+            
+            console.log('✓ Starting quiz with subject:', currentSubject);
         });
     }
 
     if (resultsPlayAgainBtn) {
         resultsPlayAgainBtn.addEventListener('click', () => {
+            // Clear saved states and return to fresh setup
+            clearGameState();
+            if (window.clearQuizState) window.clearQuizState();
             showScreen('lobby');
+            console.log('🔄 Play Again - returning to setup');
         });
     }
 
     if (resultsNewSubjectBtn) {
         resultsNewSubjectBtn.addEventListener('click', () => {
+            // Clear saved states and return to fresh setup
+            clearGameState();
+            if (window.clearQuizState) window.clearQuizState();
             showScreen('lobby');
+            console.log('🔄 New Subject - returning to setup');
         });
     }
     
@@ -1859,7 +2731,12 @@ function showCustomAlert(title, message, details = null) {
     
     if (reviewBackBtn) {
         reviewBackBtn.addEventListener('click', () => {
+            // Clear saved states and return to fresh setup
+            clearGameState();
+            if (window.clearQuizState) window.clearQuizState();
+            clearReviewSession();
             showScreen('lobby');
+            console.log('🔄 Back to Lobby - returning to setup');
         });
     }
     
@@ -1868,7 +2745,7 @@ function showCustomAlert(title, message, details = null) {
     // ====================
     
     let currentStep = 1;
-    const totalSteps = 5;
+    const totalSteps = 4;
     
     function showStep(stepNumber) {
         // Hide all steps
@@ -1903,8 +2780,7 @@ function showCustomAlert(title, message, details = null) {
                 1: 'Review the academic year',
                 2: 'Select which semester to study',
                 3: 'Choose a subject from available courses',
-                4: 'Optionally select a specific folder',
-                5: 'Choose question type or select all types'
+                4: 'Optionally select a specific folder, then start your quiz'
             };
             infoText.textContent = stepTexts[stepNumber] || 'Complete each step to configure your quiz';
         }
@@ -1913,16 +2789,21 @@ function showCustomAlert(title, message, details = null) {
     }
     
     // Next button handlers
-    document.querySelectorAll('.step-next-btn').forEach(btn => {
+    const stepNextButtons = document.querySelectorAll('.step-next-btn');
+    console.log('Found step-next-btn buttons:', stepNextButtons.length);
+    stepNextButtons.forEach((btn, index) => {
+        console.log(`Attaching listener to button ${index + 1}, step:`, btn.getAttribute('data-current-step'));
         btn.addEventListener('click', async (e) => {
+            console.log('Step button clicked!', e.currentTarget);
             const step = parseInt(e.currentTarget.getAttribute('data-current-step'));
+            console.log('Current step:', step);
             
             // Validate step before moving forward
             if (step === 3) {
                 // Check if subject is selected
                 const selectedSubject = document.querySelector('.subject-pill.active');
                 if (!selectedSubject) {
-                    alert('Please select a subject first!');
+                    showCustomAlert('Selection Required', 'Please select a subject first!');
                     return;
                 }
             }
@@ -2034,7 +2915,69 @@ function showCustomAlert(title, message, details = null) {
     // STATE PERSISTENCE - Survive Page Refresh
     // ========================================
     
-    const GAME_STATE_KEY = 'dino_game_state_' + (window.DINO_GAME_CONFIG?.studentName || 'guest');
+    // Use unique student ID to ensure complete data isolation between users
+    const STUDENT_ID = window.DINO_GAME_CONFIG?.studentId || 'guest';
+    const GAME_STATE_KEY = 'dino_game_state_' + STUDENT_ID;
+    const ANSWER_QUEUE_KEY = 'answer_save_queue_' + STUDENT_ID;
+    const QUIZ_SESSION_KEY = 'quiz_session_key_' + STUDENT_ID;
+    const REVIEW_SESSION_KEY = 'quiz_review_session_key_' + STUDENT_ID;
+    
+    // Clean up old quiz data on page load to ensure fresh start
+    function cleanupOldQuizData() {
+        console.log('🧹 Cleaning up old quiz data for fresh start...');
+        try {
+            // Clear game state
+            localStorage.removeItem(GAME_STATE_KEY);
+            // Clear sessions (users must go through setup)
+            localStorage.removeItem(QUIZ_SESSION_KEY);
+            localStorage.removeItem(REVIEW_SESSION_KEY);
+            console.log('✅ Old quiz data cleaned - users will start fresh at setup');
+        } catch (e) {
+            console.warn('Failed to cleanup old data:', e);
+        }
+    }
+    
+    // Run cleanup on page load
+    cleanupOldQuizData();
+    
+    // Clean up localStorage data from other users on page load
+    function cleanupOtherUsersData() {
+        console.log('🧹 Cleaning up data from other users...');
+        const keysToClean = [];
+        
+        // Scan all localStorage keys
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            
+            // Check if it's a dino game key
+            if (key && (
+                key.startsWith('dino_game_state_') ||
+                key.startsWith('answer_save_queue_') ||
+                key.startsWith('quiz_session_key_') ||
+                key.startsWith('quiz_review_session_key_')
+            )) {
+                // If it doesn't belong to current user, mark for deletion
+                if (!key.endsWith('_' + STUDENT_ID)) {
+                    keysToClean.push(key);
+                }
+            }
+        }
+        
+        // Remove other users' data
+        keysToClean.forEach(key => {
+            localStorage.removeItem(key);
+            console.log('  Removed:', key);
+        });
+        
+        if (keysToClean.length > 0) {
+            console.log(`✅ Cleaned up ${keysToClean.length} items from other users`);
+        } else {
+            console.log('✅ No cleanup needed - storage is clean');
+        }
+    }
+    
+    // Run cleanup on initialization
+    cleanupOtherUsersData();
     
     // Detect if user is on mobile device
     function isMobileDevice() {
@@ -2237,7 +3180,7 @@ function showCustomAlert(title, message, details = null) {
             if (response.ok) {
                 const data = await response.json();
                 // Store session key in localStorage for retrieval
-                localStorage.setItem('quiz_review_session_key', data.session_key);
+                localStorage.setItem(REVIEW_SESSION_KEY, data.session_key);
                 console.log('✅ Review session saved successfully:', data.session_key);
                 
                 // Show mobile-friendly indicator on first save
@@ -2310,7 +3253,7 @@ function showCustomAlert(title, message, details = null) {
             if (response.ok) {
                 const data = await response.json();
                 // Store session key in localStorage for retrieval
-                localStorage.setItem('quiz_session_key', data.session_key);
+                localStorage.setItem(QUIZ_SESSION_KEY, data.session_key);
                 console.log('✅ Quiz session auto-saved:', data.session_key);
                 
                 // Show mobile-friendly indicator on first save
@@ -2334,7 +3277,7 @@ function showCustomAlert(title, message, details = null) {
     
     // Restore review session from backend
     async function restoreReviewSession() {
-        const sessionKey = localStorage.getItem('quiz_review_session_key');
+        const sessionKey = localStorage.getItem(REVIEW_SESSION_KEY);
         if (!sessionKey) {
             console.log('No saved review session found');
             // Try sessionStorage fallback
@@ -2347,7 +3290,7 @@ function showCustomAlert(title, message, details = null) {
             if (!response.ok) {
                 if (response.status === 404 || response.status === 410) {
                     // Session not found or expired
-                    localStorage.removeItem('quiz_review_session_key');
+                    localStorage.removeItem(REVIEW_SESSION_KEY);
                     console.log('Review session expired or not found');
                     // Try sessionStorage fallback
                     return await restoreFromSessionStorage();
@@ -2396,7 +3339,7 @@ function showCustomAlert(title, message, details = null) {
             return true;
         } catch (error) {
             console.error('Error restoring review session:', error);
-            localStorage.removeItem('quiz_review_session_key');
+            localStorage.removeItem(REVIEW_SESSION_KEY);
             // Try sessionStorage fallback
             return await restoreFromSessionStorage();
         }
@@ -2458,7 +3401,7 @@ function showCustomAlert(title, message, details = null) {
     
     // Clear review session from backend
     async function clearReviewSession() {
-        const sessionKey = localStorage.getItem('quiz_review_session_key');
+        const sessionKey = localStorage.getItem(REVIEW_SESSION_KEY);
         
         // Clear sessionStorage backup regardless
         try {
@@ -2483,7 +3426,7 @@ function showCustomAlert(title, message, details = null) {
             });
             
             if (response.ok) {
-                localStorage.removeItem('quiz_review_session_key');
+                localStorage.removeItem(REVIEW_SESSION_KEY);
                 console.log('✅ Review session cleared successfully');
             }
         } catch (error) {
@@ -2493,7 +3436,7 @@ function showCustomAlert(title, message, details = null) {
     
     // Restore active quiz session from backend
     async function restoreQuizSession() {
-        const sessionKey = localStorage.getItem('quiz_session_key');
+        const sessionKey = localStorage.getItem(QUIZ_SESSION_KEY);
         if (!sessionKey) {
             console.log('No saved quiz session found');
             return false;
@@ -2505,7 +3448,7 @@ function showCustomAlert(title, message, details = null) {
             if (!response.ok) {
                 if (response.status === 404 || response.status === 410) {
                     // Session not found or expired
-                    localStorage.removeItem('quiz_session_key');
+                    localStorage.removeItem(QUIZ_SESSION_KEY);
                     sessionStorage.removeItem('quiz_session_backup');
                     console.log('Quiz session expired or not found');
                 }
@@ -2558,7 +3501,7 @@ function showCustomAlert(title, message, details = null) {
             
             // Update UI
             scoreEl.textContent = playerState.score.toString();
-            questionCountEl.textContent = playerState.questionIndex + '/' + MAX_QUESTIONS;
+            questionCountEl.textContent = playerState.totalQuestions + '/' + MAX_QUESTIONS;
             
             console.log('✅ Quiz session restored successfully');
             
@@ -2576,7 +3519,7 @@ function showCustomAlert(title, message, details = null) {
     
     // Clear quiz session from backend
     async function clearQuizSession() {
-        const sessionKey = localStorage.getItem('quiz_session_key');
+        const sessionKey = localStorage.getItem(QUIZ_SESSION_KEY);
         
         // Clear sessionStorage backup regardless
         try {
@@ -2601,7 +3544,7 @@ function showCustomAlert(title, message, details = null) {
             });
             
             if (response.ok) {
-                localStorage.removeItem('quiz_session_key');
+                localStorage.removeItem(QUIZ_SESSION_KEY);
                 console.log('✅ Quiz session cleared successfully');
             }
         } catch (error) {
@@ -2698,7 +3641,7 @@ function showCustomAlert(title, message, details = null) {
         `;
         info.innerHTML = `
             <div style="margin: 8px 0;"><strong>Subject:</strong> ${currentSubject ? currentSubject.name : 'Unknown'}</div>
-            <div style="margin: 8px 0;"><strong>Progress:</strong> ${playerState.questionIndex}/${MAX_QUESTIONS} questions</div>
+            <div style="margin: 8px 0;"><strong>Progress:</strong> ${playerState.totalQuestions}/${MAX_QUESTIONS} questions</div>
             <div style="margin: 8px 0;"><strong>Score:</strong> ${playerState.score} points</div>
         `;
         body.appendChild(info);
@@ -2865,7 +3808,7 @@ function showCustomAlert(title, message, details = null) {
             
             // Restore UI elements
             scoreEl.textContent = playerState.score.toString();
-            questionCountEl.textContent = playerState.questionIndex + '/' + MAX_QUESTIONS;
+            questionCountEl.textContent = playerState.totalQuestions + '/' + MAX_QUESTIONS;
             
             // Update timer display
             if (startTime) {
@@ -2900,7 +3843,7 @@ function showCustomAlert(title, message, details = null) {
                     beginQuestion();
                 }
                 
-                console.log('📱 Game resumed at question', playerState.questionIndex + 1, 'of', MAX_QUESTIONS);
+                console.log('📱 Game resumed at question', playerState.totalQuestions, 'of', MAX_QUESTIONS);
             } 
             // If in review screen, restore the review display
             else if (state.activeScreen === 'review') {
@@ -3053,67 +3996,29 @@ function showCustomAlert(title, message, details = null) {
             }
         }
         
-        // Check for active quiz session first (highest priority)
-        const activeQuizRestored = await restoreQuizSession();
-        if (activeQuizRestored) {
-            console.log('✅ Active quiz session restored - resuming quiz');
-            
-            // On mobile, auto-resume without notification
-            if (isMobileDevice()) {
-                console.log('📱 Mobile: Auto-resuming quiz');
-                showSaveIndicator('📝 Resuming quiz...', 'info');
-                
-                // Auto-resume: Show game screen and continue
-                showScreen('game');
-                
-                // Restart timer
-                if (gameTimerId) clearInterval(gameTimerId);
-                startTime = Date.now(); // Reset start time for timer
-                gameTimerId = setInterval(updateTimer, 1000);
-                
-                // Show next question
-                beginQuestion();
-            } else {
-                // Show notification and offer to continue or start fresh on desktop
-                showQuizRecoveryNotification();
-            }
-            return;
-        }
+        // ALWAYS start at lobby screen first - NO AUTO-RESTORATION
+        console.log('📋 Initializing quiz - FORCING lobby setup screen');
+        console.log('🔒 All auto-restore features DISABLED - user must complete setup');
         
-        // Then try to restore review session
-        const reviewRestored = await restoreReviewSession();
-        if (reviewRestored) {
-            console.log('✅ Review session restored - you can continue reviewing your answers');
-            
-            // Show mobile-friendly notification
-            if (isMobileDevice()) {
-                showSaveIndicator('📝 Resuming review...', 'info');
-            }
-            return;
-        }
+        // Clear any previous quiz sessions to force fresh setup
+        clearGameState();
+        if (window.clearQuizState) window.clearQuizState();
         
-        // Then try to restore game state from localStorage
-        quizRestored = restoreGameState();
-        if (quizRestored) {
-            // Show success notification that quiz was restored
-            console.log('✅ Quiz session restored from previous page - continuing from where you left off');
-            
-            // Mobile-friendly notification
-            if (isMobileDevice()) {
-                showSaveIndicator('📝 Resuming from question ' + (playerState.questionIndex + 1), 'success');
-            }
-            
-            // Don't initialize lobby if quiz was restored
-            return;
-        }
+        // Show lobby at step 1
+        showScreen('lobby');
+        showStep(1);
         
-        // Only initialize lobby if no quiz was restored
+        // Initialize lobby with current subject if available
         initializeCurrentSubject();
         if (currentSubject) {
             updateFolderList(currentSubject.id);
         }
         console.log('=== Final currentSubject state:', currentSubject, '===');
         console.log('=== Folders available:', allFolders.length, '===');
+        
+        // DO NOT AUTO-RESTORE - Users must explicitly go through setup
+        // This prevents bypassing the setup process
+        console.log('✅ Lobby initialized - user must complete 5 setup steps before quiz');
     }, 100);
     
     // ========================================
@@ -3210,3 +4115,4 @@ function showCustomAlert(title, message, details = null) {
         document.head.appendChild(style);
     }
 })();
+}); // End of DOMContentLoaded

@@ -327,6 +327,195 @@
         resize: vertical;
         min-height: 100px;
     }
+
+    /* Evidence Viewer Overlay */
+    .evidence-viewer-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.95);
+        z-index: 10000;
+        overflow: auto;
+    }
+
+    .evidence-viewer-overlay.active {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .evidence-viewer-header {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 15px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .evidence-viewer-title {
+        color: white;
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0;
+        flex: 1;
+    }
+
+    .evidence-filename {
+        background: rgba(0, 0, 0, 0.6);
+        color: white;
+        padding: 12px 20px;
+        border-radius: 8px;
+        font-size: 13px;
+        max-width: 600px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-top: 8px;
+    }
+
+    .evidence-viewer-controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .evidence-viewer-controls button {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: white;
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.3s;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .evidence-viewer-controls button:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+
+    .evidence-counter {
+        background: rgba(0, 0, 0, 0.6);
+        color: white;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .evidence-viewer-body {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        position: relative;
+    }
+
+    #evidenceContentContainer {
+        max-width: 100%;
+        max-height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #evidenceContentContainer img {
+        max-width: 100%;
+        max-height: calc(100vh - 150px);
+        object-fit: contain;
+        border-radius: 8px;
+    }
+
+    #evidenceContentContainer iframe {
+        width: 90vw;
+        height: calc(100vh - 150px);
+        border: none;
+        border-radius: 8px;
+        background: white;
+    }
+
+    .evidence-file-placeholder {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 60px;
+        border-radius: 12px;
+        text-align: center;
+        color: white;
+    }
+
+    .evidence-file-placeholder i {
+        font-size: 80px;
+        margin-bottom: 20px;
+        opacity: 0.8;
+    }
+
+    .evidence-nav-btn {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        background: rgba(255, 255, 255, 0.2);
+        border: none;
+        color: white;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        cursor: pointer;
+        font-size: 24px;
+        transition: all 0.3s;
+        backdrop-filter: blur(10px);
+        display: none;
+    }
+
+    .evidence-nav-btn:hover {
+        background: rgba(255, 255, 255, 0.3);
+        transform: translateY(-50%) scale(1.1);
+    }
+
+    .evidence-nav-btn.active {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .evidence-nav-prev {
+        left: 20px;
+    }
+
+    .evidence-nav-next {
+        right: 20px;
+    }
+
+    @media (max-width: 768px) {
+        #evidenceContentContainer iframe {
+            width: 95vw;
+        }
+
+        .evidence-viewer-controls button span {
+            display: none;
+        }
+
+        .evidence-viewer-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .evidence-viewer-controls {
+            width: 100%;
+            justify-content: flex-end;
+        }
+
+        .evidence-filename {
+            max-width: 100%;
+        }
+    }
 </style>
 
 <div class="container mt-4">
@@ -350,7 +539,7 @@
                 <select name="subject_id" class="form-select">
                     <option value="">All Subjects</option>
                     {% for subject in subjects %}
-                        <option value="{{ subject.id }}" {% if selected_subject_id and selected_subject_id|add:"" == subject.id|add:"" %}selected{% endif %}>
+                        <option value="{{ subject.id }}" {% if selected_subject_id|stringformat:"s" == subject.id|stringformat:"s" %}selected{% endif %}>
                             {{ subject.code }} - {{ subject.name }}
                         </option>
                     {% endfor %}
@@ -398,9 +587,22 @@
                                         {{ attendance.reason|truncatewords:10 }}
                                     </div>
                                     {% if attendance.evidences.exists %}
-                                        <button type="button" class="btn-view-evidence" data-bs-toggle="modal" data-bs-target="#evidenceModal{{ attendance.id }}">
-                                            View Evidence
+                                        <button type="button" class="btn-view-evidence" onclick="openEvidenceViewer({{ attendance.id }}, '{{ attendance.student.name|escapejs }}', '{{ attendance.date|date:"M d, Y" }}', '{{ attendance.subject.code|escapejs }}')"
+                                                data-evidence-id="{{ attendance.id }}">
+                                            <i class="bi bi-eye"></i> View Evidence ({{ attendance.evidences.count }})
                                         </button>
+                                        <div id="evidenceData{{ attendance.id }}" style="display: none;">
+                                            {% for evidence in attendance.evidences.all %}
+                                                <div class="evidence-item" 
+                                                     data-url="{{ evidence.file.url }}" 
+                                                     data-name="{{ evidence.file.name }}"
+                                                     data-type="{% if '.pdf' in evidence.file.name|lower %}pdf{% elif '.jpg' in evidence.file.name|lower or '.jpeg' in evidence.file.name|lower or '.png' in evidence.file.name|lower or '.gif' in evidence.file.name|lower or '.heic' in evidence.file.name|lower or '.webp' in evidence.file.name|lower %}image{% elif '.doc' in evidence.file.name|lower or '.docx' in evidence.file.name|lower %}doc{% else %}other{% endif %}"
+                                                     data-status="{{ evidence.status }}"
+                                                     data-declined-at="{% if evidence.declined_at %}{{ evidence.declined_at|date:'M d, Y H:i' }}{% endif %}"
+                                                     data-declined-by="{% if evidence.declined_by %}{{ evidence.declined_by.get_full_name|default:evidence.declined_by.username }}{% endif %}">
+                                                </div>
+                                            {% endfor %}
+                                        </div>
                                     {% endif %}
                                 {% else %}
                                     <span class="justification-badge pending-badge">
@@ -409,82 +611,16 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <button type="button" class="btn btn-justify" data-bs-toggle="modal" data-bs-target="#justifyModal{{ attendance.id }}">
-                                    <i class="bi bi-pencil-square"></i> Justify
-                                </button>
-
-                                <!-- Justify Modal -->
-                                <div class="modal fade" id="justifyModal{{ attendance.id }}" tabindex="-1" aria-labelledby="justifyModalLabel{{ attendance.id }}" aria-hidden="true">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content">
-                                            <div class="modal-header">
-                                                <h5 class="modal-title" id="justifyModalLabel{{ attendance.id }}">
-                                                    <i class="bi bi-pencil"></i> Justify Absence
-                                                </h5>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <form method="post" enctype="multipart/form-data">
-                                                {% csrf_token %}
-                                                <div class="modal-body">
-                                                    <input type="hidden" name="absence_id" value="{{ attendance.id }}">
-                                                    <div class="mb-3">
-                                                        <label for="reason{{ attendance.id }}" class="form-label">
-                                                            <i class="bi bi-chat-left-text"></i> Reason for Absence
-                                                        </label>
-                                                        <textarea class="form-control" id="reason{{ attendance.id }}" name="reason" rows="4" placeholder="Explain your absence...">{{ attendance.reason }}</textarea>
-                                                        <small class="form-text text-muted">Be as detailed as possible</small>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label for="evidence{{ attendance.id }}" class="form-label">
-                                                            <i class="bi bi-file-earmark-image"></i> Evidence (Optional)
-                                                        </label>
-                                                        <input class="form-control" type="file" id="evidence{{ attendance.id }}" name="evidence" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
-                                                        <small class="form-text text-muted">Upload medical certificates, documents, or images. Multiple files allowed.</small>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                                                        <i class="bi bi-x-circle"></i> Cancel
-                                                    </button>
-                                                    <button type="submit" class="btn btn-primary">
-                                                        <i class="bi bi-check-circle"></i> Submit Justification
-                                                    </button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Evidence Modal -->
-                                {% if attendance.evidences.exists %}
-                                <div class="modal fade" id="evidenceModal{{ attendance.id }}" tabindex="-1" aria-labelledby="evidenceModalLabel{{ attendance.id }}" aria-hidden="true">
-                                    <div class="modal-dialog modal-lg">
-                                        <div class="modal-content">
-                                            <div class="modal-header">
-                                                <h5 class="modal-title" id="evidenceModalLabel{{ attendance.id }}">
-                                                    <i class="bi bi-file-earmark-image"></i> Evidence Documents
-                                                </h5>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <div class="modal-body">
-                                                <div class="row g-3">
-                                                    {% for evidence in attendance.evidences.all %}
-                                                        <div class="col-12 col-md-6">
-                                                            <div style="text-align: center; padding: 16px; background: #f8fafc; border-radius: 8px;">
-                                                                <img src="{{ evidence.file.url }}" alt="Evidence" style="max-width: 100%; max-height: 300px; border-radius: 6px;">
-                                                                <p style="margin-top: 8px; font-size: 12px; color: #64748b;">{{ evidence.file.name }}</p>
-                                                            </div>
-                                                        </div>
-                                                    {% empty %}
-                                                        <div class="col-12">
-                                                            <p style="text-align: center; color: #94a3b8;">No evidence uploaded yet.</p>
-                                                        </div>
-                                                    {% endfor %}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                {% if attendance.reason or attendance.evidences.exists %}
+                                    {% if attendance.evidences.exists %}
+                                        <button type="button" class="btn btn-justify" style="font-size: 12px; padding: 6px 12px;" onclick="openEvidenceViewer({{ attendance.id }}, '{{ attendance.student.name|escapejs }}', '{{ attendance.date|date:"M d, Y" }}', '{{ attendance.subject.code|escapejs }}')">
+                                            <i class="bi bi-eye"></i> View
+                                        </button>
+                                    {% endif %}
+                                {% else %}
+                                    <button type="button" class="btn btn-justify" data-bs-toggle="modal" data-bs-target="#justifyModal{{ attendance.id }}">
+                                        <i class="bi bi-pencil-square"></i> Justify
+                                    </button>
                                 {% endif %}
                             </td>
                         </tr>
@@ -540,4 +676,424 @@
     {% endif %}
 
 </div>
+
+<!-- Justification Modals -->
+{% for attendance in absences %}
+{% if not attendance.reason and not attendance.evidences.exists %}
+<div class="modal fade" id="justifyModal{{ attendance.id }}" tabindex="-1" aria-labelledby="justifyModalLabel{{ attendance.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="justifyModalLabel{{ attendance.id }}">
+                    <i class="bi bi-pencil-square"></i> Justify Absence
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="{% url 'student_justify_absence' attendance.id %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label"><strong>Date:</strong> {{ attendance.date|date:"F d, Y" }}</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label"><strong>Subject:</strong> {{ attendance.subject.code }} - {{ attendance.subject.name }}</label>
+                    </div>
+                    <div class="mb-3">
+                        <label for="reason{{ attendance.id }}" class="form-label">
+                            <i class="bi bi-chat-left-text"></i> Reason for Absence *
+                        </label>
+                        <textarea class="form-control" id="reason{{ attendance.id }}" name="reason" rows="4" required placeholder="Please explain the reason for your absence..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="evidence{{ attendance.id }}" class="form-label">
+                            <i class="bi bi-paperclip"></i> Evidence Files (Optional)
+                        </label>
+                        <input type="file" class="form-control" id="evidence{{ attendance.id }}" name="evidences" multiple accept="image/*,.pdf,.doc,.docx">
+                        <small class="text-muted">You can upload multiple files (images, PDFs, documents)</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-circle"></i> Submit Justification
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Evidence Viewer Overlay -->
+<div class="evidence-viewer-overlay" id="evidenceViewerOverlay">
+    <div class="evidence-viewer-header">
+        <div>
+            <h5 class="evidence-viewer-title" id="evidenceViewerTitle">Evidence Documents</h5>
+            <div class="evidence-filename" id="evidenceFilename"></div>
+        </div>
+        <div class="evidence-viewer-controls">
+            <span class="evidence-counter" id="evidenceCounter">1 / 1</span>
+            <button onclick="downloadCurrentEvidence()">
+                <i class="bi bi-download"></i> <span>Download</span>
+            </button>
+                <button id="evidenceResubmitBtn" onclick="openResubmitModal()" style="display:none; margin-left:8px;" class="btn btn-warning">
+                    <i class="bi bi-arrow-clockwise"></i> <span>Resubmit</span>
+                </button>
+            <button onclick="closeEvidenceViewer()">
+                <i class="bi bi-x-lg"></i> <span>Close</span>
+            </button>
+        </div>
+    </div>
+    <div class="evidence-viewer-body">
+        <button class="evidence-nav-btn evidence-nav-prev" id="evidencePrevBtn" onclick="navigateEvidence(-1)">
+            <i class="bi bi-chevron-left"></i>
+        </button>
+        <div id="evidenceContentContainer"></div>
+        <button class="evidence-nav-btn evidence-nav-next" id="evidenceNextBtn" onclick="navigateEvidence(1)">
+            <i class="bi bi-chevron-right"></i>
+        </button>
+    </div>
+</div>
+
+<script>
+let currentEvidenceData = [];
+let currentEvidenceIndex = 0;
+let currentViewerAttendanceId = null;
+
+function openEvidenceViewer(attendanceId, studentName, date, subject) {
+    const dataContainer = document.getElementById('evidenceData' + attendanceId);
+    const evidenceItems = dataContainer.querySelectorAll('.evidence-item');
+    
+    currentEvidenceData = [];
+    evidenceItems.forEach(item => {
+        currentEvidenceData.push({
+            url: item.getAttribute('data-url'),
+            name: item.getAttribute('data-name'),
+            type: item.getAttribute('data-type'),
+            status: item.getAttribute('data-status') || 'pending',
+            declined_at: item.getAttribute('data-declined-at') || '',
+            declined_by: item.getAttribute('data-declined-by') || ''
+        });
+    });
+    
+    if (currentEvidenceData.length === 0) return;
+
+    currentViewerAttendanceId = attendanceId;
+    const resubmitBtn = document.getElementById('evidenceResubmitBtn');
+    if (resubmitBtn) {
+        resubmitBtn.dataset.attendanceId = attendanceId;
+        resubmitBtn.style.display = 'none';
+    }
+
+    currentEvidenceIndex = 0;
+    document.getElementById('evidenceViewerTitle').textContent = `${studentName} - ${subject} (${date})`;
+    document.getElementById('evidenceViewerOverlay').classList.add('active');
+    document.body.style.overflow = 'hidden';
+    
+    displayEvidence();
+}
+
+function closeEvidenceViewer() {
+    document.getElementById('evidenceViewerOverlay').classList.remove('active');
+    document.body.style.overflow = '';
+    document.getElementById('evidenceContentContainer').innerHTML = '';
+    currentEvidenceData = [];
+}
+
+function displayEvidence() {
+    const evidence = currentEvidenceData[currentEvidenceIndex];
+    const container = document.getElementById('evidenceContentContainer');
+    const counter = document.getElementById('evidenceCounter');
+    const filename = document.getElementById('evidenceFilename');
+    const prevBtn = document.getElementById('evidencePrevBtn');
+    const nextBtn = document.getElementById('evidenceNextBtn');
+    
+    // Update counter and filename
+    counter.textContent = `${currentEvidenceIndex + 1} / ${currentEvidenceData.length}`;
+    // Show filename and declined badge/info if applicable
+    let filenameHtml = `<span>${evidence.name}</span>`;
+    const resubmitBtn = document.getElementById('evidenceResubmitBtn');
+    if (evidence.status === 'declined') {
+        filenameHtml += ` <span class="badge bg-danger" style="margin-left:8px; font-size:0.8rem;">Declined</span>`;
+        if (evidence.declined_by || evidence.declined_at) {
+            const by = evidence.declined_by ? evidence.declined_by : 'Adviser';
+            const when = evidence.declined_at ? ` on ${evidence.declined_at}` : '';
+            filenameHtml += `<div style="font-size:12px; color:#f87171; margin-top:6px;">Declined by ${by}${when}. You may resubmit.</div>`;
+        } else {
+            filenameHtml += `<div style="font-size:12px; color:#f87171; margin-top:6px;">This evidence was declined. You may resubmit.</div>`;
+        }
+        if (resubmitBtn) {
+            resubmitBtn.style.display = '';
+            resubmitBtn.dataset.attendanceId = currentViewerAttendanceId;
+        }
+    } else {
+        if (resubmitBtn) resubmitBtn.style.display = 'none';
+    }
+    filename.innerHTML = filenameHtml;
+    
+    // Show/hide navigation buttons
+    if (currentEvidenceData.length > 1) {
+        if (currentEvidenceIndex > 0) {
+            prevBtn.classList.add('active');
+        } else {
+            prevBtn.classList.remove('active');
+        }
+        
+        if (currentEvidenceIndex < currentEvidenceData.length - 1) {
+            nextBtn.classList.add('active');
+        } else {
+            nextBtn.classList.remove('active');
+        }
+    } else {
+        prevBtn.classList.remove('active');
+        nextBtn.classList.remove('active');
+    }
+    
+    // Clear container
+    container.innerHTML = '';
+    
+    // Display based on type
+    if (evidence.type === 'image') {
+        const img = document.createElement('img');
+        img.src = evidence.url;
+        img.alt = evidence.name;
+        img.style.cssText = 'max-width: 90vw; max-height: calc(100vh - 150px); object-fit: contain; border-radius: 8px; cursor: zoom-in;';
+        img.onclick = function() {
+            if (this.style.cursor === 'zoom-in') {
+                this.style.maxWidth = 'none';
+                this.style.maxHeight = 'none';
+                this.style.cursor = 'zoom-out';
+            } else {
+                this.style.maxWidth = '90vw';
+                this.style.maxHeight = 'calc(100vh - 150px)';
+                this.style.cursor = 'zoom-in';
+            }
+        };
+        img.onerror = function() {
+            container.innerHTML = `
+                <div class="evidence-file-placeholder">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <h4>Image failed to load</h4>
+                    <p>${evidence.name}</p>
+                    <a href="${evidence.url}" download class="btn btn-primary mt-3">
+                        <i class="bi bi-download"></i> Download File
+                    </a>
+                </div>
+            `;
+        };
+        container.appendChild(img);
+    } else if (evidence.type === 'pdf') {
+        const iframe = document.createElement('iframe');
+        iframe.src = evidence.url;
+        iframe.style.cssText = 'width: 90vw; height: calc(100vh - 150px); border: none; border-radius: 8px; background: white;';
+        iframe.title = evidence.name;
+        container.appendChild(iframe);
+    } else if (evidence.type === 'doc') {
+        container.innerHTML = `
+            <div class="evidence-file-placeholder">
+                <i class="bi bi-file-earmark-word" style="color: #2563eb;"></i>
+                <h4>Word Document</h4>
+                <p>${evidence.name}</p>
+                <div class="d-flex gap-3 mt-3 justify-content-center">
+                    <a href="${evidence.url}" target="_blank" class="btn btn-primary">
+                        <i class="bi bi-box-arrow-up-right"></i> Open in New Tab
+                    </a>
+                    <a href="${evidence.url}" download class="btn btn-outline-light">
+                        <i class="bi bi-download"></i> Download
+                    </a>
+                </div>
+            </div>
+        `;
+    } else {
+        container.innerHTML = `
+            <div class="evidence-file-placeholder">
+                <i class="bi bi-file-earmark"></i>
+                <h4>File Preview Unavailable</h4>
+                <p>${evidence.name}</p>
+                <div class="d-flex gap-3 mt-3 justify-content-center">
+                    <a href="${evidence.url}" target="_blank" class="btn btn-primary">
+                        <i class="bi bi-box-arrow-up-right"></i> Open in New Tab
+                    </a>
+                    <a href="${evidence.url}" download class="btn btn-outline-light">
+                        <i class="bi bi-download"></i> Download
+                    </a>
+                </div>
+            </div>
+        `;
+    }
+}
+
+function navigateEvidence(direction) {
+    currentEvidenceIndex += direction;
+    if (currentEvidenceIndex < 0) currentEvidenceIndex = 0;
+    if (currentEvidenceIndex >= currentEvidenceData.length) currentEvidenceIndex = currentEvidenceData.length - 1;
+    displayEvidence();
+}
+
+function downloadCurrentEvidence() {
+    const evidence = currentEvidenceData[currentEvidenceIndex];
+    const a = document.createElement('a');
+    a.href = evidence.url;
+    a.download = evidence.name;
+    a.click();
+}
+
+// Keyboard navigation
+document.addEventListener('keydown', function(e) {
+    const overlay = document.getElementById('evidenceViewerOverlay');
+    if (!overlay.classList.contains('active')) return;
+    
+    if (e.key === 'Escape') {
+        closeEvidenceViewer();
+    } else if (e.key === 'ArrowLeft') {
+        navigateEvidence(-1);
+    } else if (e.key === 'ArrowRight') {
+        navigateEvidence(1);
+    }
+});
+
+// Click overlay background to close
+document.getElementById('evidenceViewerOverlay').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeEvidenceViewer();
+    }
+});
+</script>
+
+<script>
+// File input preview and validation for evidence uploads
+document.addEventListener('DOMContentLoaded', function() {
+    // Find all evidence file inputs
+    const fileInputs = document.querySelectorAll('input[type=\"file\"][name=\"evidence\"]');
+    
+    fileInputs.forEach(function(fileInput) {
+        const attendanceId = fileInput.id.replace('evidence', '');
+        const previewDiv = document.getElementById('filePreview' + attendanceId);
+        const fileCountSpan = document.getElementById('fileCount' + attendanceId);
+        
+        fileInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            
+            if (files && files.length > 0) {
+                // Validate files
+                const maxSize = 10 * 1024 * 1024; // 10MB
+                const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'heic', 'webp'];
+                let validCount = 0;
+                let invalidFiles = [];
+                
+                Array.from(files).forEach(function(file) {
+                    const fileName = file.name.toLowerCase();
+                    const fileExt = fileName.split('.').pop();
+                    
+                    if (file.size > maxSize) {
+                        invalidFiles.push(file.name + ' (too large)');
+                    } else if (!allowedExtensions.includes(fileExt)) {
+                        invalidFiles.push(file.name + ' (unsupported format)');
+                    } else {
+                        validCount++;
+                    }
+                });
+                
+                // Show preview
+                if (validCount > 0) {
+                    fileCountSpan.textContent = validCount;
+                    previewDiv.style.display = 'block';
+                } else {
+                    previewDiv.style.display = 'none';
+                }
+                
+                // Show warnings for invalid files
+                if (invalidFiles.length > 0) {
+                    setTimeout(function() {
+                        alert('Some files cannot be uploaded:\\n\\n' + invalidFiles.join('\\n') + '\\n\\nAllowed: PDF, JPG, PNG, HEIC, WEBP, DOC, DOCX (max 10MB each)');
+                    }, 100);
+                }
+            } else {
+                previewDiv.style.display = 'none';
+            }
+        });
+    });
+    
+    // Prevent form double submission
+    const forms = document.querySelectorAll('form[enctype=\"multipart/form-data\"]');
+    forms.forEach(function(form) {
+        form.addEventListener('submit', function(e) {
+            const submitBtn = form.querySelector('button[type=\"submit\"]');
+            if (submitBtn && !submitBtn.disabled) {
+                submitBtn.disabled = true;
+                const previousHtml = submitBtn.innerHTML;
+                submitBtn.innerHTML = '<i class=\"bi bi-hourglass-split\"></i> Uploading...';
+
+                // If this is the resubmit modal form, hide the modal immediately
+                if (form.id === 'resubmitForm') {
+                    const modalEl = document.getElementById('resubmitModal');
+                    if (modalEl) {
+                        const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                        try { bsModal.hide(); } catch (err) { /* ignore */ }
+                    }
+                }
+
+                // Re-enable after 5 seconds as fallback
+                setTimeout(function() {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = previousHtml || '<i class=\"bi bi-check-circle\"></i> Submit Justification';
+                }, 5000);
+            }
+        });
+    });
+});
+</script>
+
+<!-- Resubmit Modal (single modal used for any attendance) -->
+<div class="modal fade" id="resubmitModal" tabindex="-1" aria-labelledby="resubmitModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="resubmitModalLabel"><i class="bi bi-arrow-clockwise"></i> Resubmit Evidence</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="resubmitForm" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="resubmitFiles" class="form-label"><i class="bi bi-paperclip"></i> Evidence Files (you may upload multiple)</label>
+                        <input type="file" class="form-control" id="resubmitFiles" name="evidences" multiple accept="image/*,.pdf,.doc,.docx">
+                        <small class="text-muted">Allowed: PDF, JPG, PNG, HEIC, WEBP, DOC, DOCX (max 10MB each)</small>
+                    </div>
+                    <div class="mb-3">
+                        <label for="resubmitReason" class="form-label"><i class="bi bi-chat-left-text"></i> Optional note / explanation</label>
+                        <textarea id="resubmitReason" name="reason" class="form-control" rows="3" placeholder="Optional message to adviser"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary">Submit Resubmission</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function openResubmitModal(attendanceId) {
+    // support being called from button without param
+    const btn = document.getElementById('evidenceResubmitBtn');
+    const id = attendanceId || (btn && btn.dataset && btn.dataset.attendanceId) || currentViewerAttendanceId;
+    if (!id) return alert('Attendance ID not available');
+
+    const form = document.getElementById('resubmitForm');
+    form.action = `/student/absences/${id}/justify/`;
+
+    // Reset inputs
+    document.getElementById('resubmitFiles').value = '';
+    document.getElementById('resubmitReason').value = '';
+
+    const modalEl = new bootstrap.Modal(document.getElementById('resubmitModal'));
+    modalEl.show();
+}
+</script>
+
 {% endblock %}

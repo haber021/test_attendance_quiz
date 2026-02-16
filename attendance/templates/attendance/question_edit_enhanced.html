@@ -1,0 +1,1147 @@
+{% extends 'attendance/base.html' %}
+{% load email_filters %}
+
+{% block title %}Edit Question{% endblock %}
+
+{% block extra_css %}
+<style>
+    :root {
+        --primary-color: #5f6368;
+        --accent-color: #1a73e8;
+        --hover-bg: #f1f3f4;
+        --border-color: #dadce0;
+        --focus-color: #1a73e8;
+        --delete-color: #d93025;
+    }
+
+    body {
+        background: #f8f9fa;
+        font-family: 'Google Sans', Roboto, Arial, sans-serif;
+    }
+
+    .questions-container {
+        max-width: 770px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+    }
+
+    /* Header Section */
+    .form-header {
+        background: white;
+        border-radius: 8px 8px 0 0;
+        border-top: 10px solid var(--accent-color);
+        padding: 2rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 1px 2px 0 rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+    }
+
+    .form-header h1 {
+        font-size: 2rem;
+        font-weight: 400;
+        margin: 0 0 0.5rem 0;
+        color: #202124;
+    }
+
+    .subject-info {
+        background: var(--hover-bg);
+        padding: 1rem 1.5rem;
+        border-radius: 8px;
+        margin-top: 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .subject-info strong {
+        color: var(--primary-color);
+    }
+
+    /* Question Card */
+    .question-card {
+        background: white;
+        border-radius: 8px;
+        margin-bottom: 1rem;
+        box-shadow: 0 1px 2px 0 rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+        transition: all 0.2s ease;
+        border-left: 6px solid var(--accent-color);
+    }
+
+    .question-card:hover {
+        box-shadow: 0 1px 3px 0 rgba(60,64,67,.3), 0 4px 8px 3px rgba(60,64,67,.15);
+    }
+
+    .question-body {
+        padding: 1.5rem 2rem;
+    }
+
+    /* Question Input */
+    .question-input-wrapper {
+        margin-bottom: 1.5rem;
+    }
+
+    .question-input {
+        border: none;
+        border-bottom: 1px solid var(--border-color);
+        width: 100%;
+        padding: 0.75rem 0;
+        font-size: 1rem;
+        outline: none;
+        resize: vertical;
+        min-height: 50px;
+        font-family: inherit;
+        transition: border-bottom 0.2s;
+    }
+
+    .question-input:focus {
+        border-bottom: 2px solid var(--focus-color);
+    }
+
+    /* Type Selector */
+    .type-selector {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1rem;
+        background: var(--hover-bg);
+        border-radius: 4px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.2s ease;
+        position: relative;
+    }
+
+    .type-selector:hover {
+        background: #e8eaed;
+        border-color: #dadce0;
+    }
+
+    .type-selector.active {
+        border-color: var(--accent-color);
+        background: #e8f0fe;
+    }
+
+    .type-dropdown {
+        position: absolute;
+        background: white;
+        border-radius: 4px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 1000;
+        min-width: 200px;
+        display: none;
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: all 0.2s ease;
+        top: 100%;
+        margin-top: 0.25rem;
+    }
+
+    .type-dropdown.show {
+        display: block;
+        opacity: 1;
+        transform: translateY(0);
+        animation: dropdown-slide 0.2s ease-out;
+    }
+
+    @keyframes dropdown-slide {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .type-option {
+        padding: 0.75rem 1rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: all 0.3s ease;
+        position: relative;
+        border-left: 3px solid transparent;
+    }
+
+    .type-option:hover {
+        background: var(--hover-bg);
+        padding-left: 1.25rem;
+    }
+
+    .type-option.active {
+        background: #e8f0fe;
+        border-left-color: var(--accent-color);
+        font-weight: 500;
+    }
+
+    /* Options */
+    .options-section {
+        margin: 1rem 0;
+    }
+
+    .option-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+        transition: all 0.2s;
+    }
+
+    .option-radio {
+        width: 20px;
+        height: 20px;
+        border: 2px solid var(--primary-color);
+        border-radius: 50%;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.2s;
+        position: relative;
+    }
+
+    .option-radio::after {
+        content: '';
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        background: var(--accent-color);
+        border-radius: 50%;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) scale(0);
+        transition: transform 0.2s;
+    }
+
+    .option-radio.correct {
+        border-color: var(--accent-color);
+        background: var(--accent-color);
+    }
+
+    .option-radio.correct::after {
+        transform: translate(-50%, -50%) scale(1);
+        background: white;
+    }
+
+    .option-checkbox {
+        width: 20px;
+        height: 20px;
+        border: 2px solid var(--primary-color);
+        border-radius: 2px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: all 0.2s;
+        position: relative;
+    }
+
+    .option-checkbox.correct {
+        border-color: var(--accent-color);
+        background: var(--accent-color);
+    }
+
+    .option-checkbox.correct::after {
+        content: '\f26b';
+        font-family: 'bootstrap-icons';
+        color: white;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 12px;
+    }
+
+    .option-input {
+        flex: 1;
+        border: none;
+        border-bottom: 1px solid transparent;
+        padding: 0.5rem 0;
+        font-size: 1rem;
+        outline: none;
+        background: transparent;
+        transition: all 0.2s;
+    }
+
+    .option-input:hover {
+        background: var(--hover-bg);
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .option-input:focus {
+        background: white;
+        border-bottom: 1px solid var(--focus-color);
+    }
+
+    .option-close {
+        color: var(--primary-color);
+        cursor: pointer;
+        padding: 0.25rem;
+        opacity: 0;
+        transition: opacity 0.2s;
+    }
+
+    .option-item:hover .option-close {
+        opacity: 1;
+    }
+
+    .option-close:hover {
+        color: var(--delete-color);
+    }
+
+    .add-option-btn {
+        border: none;
+        background: none;
+        color: var(--primary-color);
+        padding: 0.5rem 0;
+        cursor: pointer;
+        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: color 0.2s;
+    }
+
+    .add-option-btn:hover {
+        color: var(--accent-color);
+    }
+
+    /* Answer Text Section */
+    .answer-text-section {
+        margin: 1.5rem 0;
+    }
+
+    .answer-text-input {
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        width: 100%;
+        padding: 0.75rem;
+        font-size: 1rem;
+        resize: vertical;
+        min-height: 80px;
+        font-family: inherit;
+        outline: none;
+    }
+
+    .answer-text-input:focus {
+        border-color: var(--focus-color);
+    }
+
+    /* Explanation Section */
+    .explanation-section {
+        margin: 1.5rem 0;
+        padding: 1rem;
+        background: #f8f9fa;
+        border-radius: 4px;
+        display: none;
+    }
+
+    .explanation-section.show {
+        display: block;
+    }
+
+    .explanation-input {
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        width: 100%;
+        padding: 0.75rem;
+        font-size: 1rem;
+        resize: vertical;
+        min-height: 80px;
+        font-family: inherit;
+        outline: none;
+    }
+
+    .explanation-input:focus {
+        border-color: var(--focus-color);
+    }
+
+    /* Image Upload Section */
+    .image-upload-section {
+        margin: 1.5rem 0;
+        padding: 1rem;
+        border: 2px dashed var(--border-color);
+        border-radius: 8px;
+        background: var(--hover-bg);
+        transition: all 0.2s;
+    }
+
+    .image-upload-section:hover {
+        border-color: var(--accent-color);
+        background: #e8f0fe;
+    }
+
+    .image-upload-label {
+        color: var(--primary-color);
+        font-size: 0.9rem;
+        margin-bottom: 0.5rem;
+        display: block;
+        font-weight: 500;
+    }
+
+    .image-preview-container {
+        margin-top: 1rem;
+        position: relative;
+        display: inline-block;
+    }
+
+    .image-preview {
+        max-width: 100%;
+        max-height: 300px;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .remove-image-btn {
+        position: absolute;
+        top: -10px;
+        right: -10px;
+        background: var(--delete-color);
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        transition: all 0.2s;
+    }
+
+    .remove-image-btn:hover {
+        background: #b71c1c;
+        transform: scale(1.1);
+    }
+
+    .upload-btn {
+        background: var(--accent-color);
+        color: white;
+        border: none;
+        padding: 0.75rem 1.5rem;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: all 0.2s;
+    }
+
+    .upload-btn:hover {
+        background: #1557b0;
+    }
+
+    .upload-btn i {
+        font-size: 1.1rem;
+    }
+
+    #imageInput {
+        display: none;
+    }
+
+    /* Question Footer */
+    .question-footer {
+        border-top: 1px solid var(--border-color);
+        padding: 1rem 2rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .footer-actions {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+    }
+
+    .icon-btn {
+        background: none;
+        border: none;
+        padding: 0.5rem;
+        cursor: pointer;
+        color: var(--primary-color);
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.2s;
+    }
+
+    .icon-btn:hover {
+        background: var(--hover-bg);
+    }
+
+    .icon-btn.active {
+        color: var(--accent-color);
+        background: #e8f0fe;
+    }
+
+    .divider {
+        width: 1px;
+        height: 30px;
+        background: var(--border-color);
+    }
+
+    .required-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9rem;
+        color: var(--primary-color);
+    }
+
+    .toggle-switch {
+        position: relative;
+        width: 36px;
+        height: 14px;
+        background: var(--border-color);
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+
+    .toggle-switch.active {
+        background: var(--accent-color);
+    }
+
+    .toggle-switch::after {
+        content: '';
+        position: absolute;
+        width: 20px;
+        height: 20px;
+        background: white;
+        border-radius: 50%;
+        top: -3px;
+        left: -2px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        transition: left 0.2s;
+    }
+
+    .toggle-switch.active::after {
+        left: 18px;
+    }
+
+    /* Floating Actions */
+    .floating-actions {
+        position: fixed;
+        bottom: 2rem;
+        right: 2rem;
+        display: flex;
+        gap: 1rem;
+        z-index: 1000;
+    }
+
+    .fab {
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: var(--accent-color);
+        color: white;
+        border: none;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        transition: all 0.3s ease;
+    }
+
+    .fab:hover {
+        box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+        transform: scale(1.05);
+    }
+
+    .fab.secondary {
+        background: #5f6368;
+    }
+
+    /* Success Toast */
+    .success-toast {
+        position: fixed;
+        bottom: -100px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #1e8e3e;
+        color: white;
+        padding: 1rem 2rem;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        transition: bottom 0.3s ease;
+        z-index: 2000;
+    }
+
+    .success-toast.show {
+        bottom: 2rem;
+    }
+
+    @media (max-width: 768px) {
+        .questions-container {
+            padding: 0 0.5rem;
+        }
+
+        .question-body {
+            padding: 1rem;
+        }
+
+        .question-footer {
+            padding: 1rem;
+        }
+
+        .floating-actions {
+            bottom: 1rem;
+            right: 1rem;
+        }
+
+        .fab {
+            width: 48px;
+            height: 48px;
+            font-size: 1.25rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="questions-container">
+    <!-- Form Header -->
+    <div class="form-header">
+        <h1>Edit Question</h1>
+        <div class="subject-info">
+            <div>
+                <small class="d-block text-muted mb-1">Subject</small>
+                <strong>{{ question.subject.code }} - {{ question.subject.name }}</strong>
+            </div>
+            <div class="text-end">
+                <small class="d-block text-muted mb-1">Folder</small>
+                <strong>{% if question.folder %}{{ question.folder.name }}{% else %}General{% endif %}</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Question Card -->
+    <div class="question-card" data-question-type="{{ question.question_type }}">
+        <div class="question-body">
+            <!-- Question Input -->
+            <div class="question-input-wrapper">
+                <textarea class="question-input" placeholder="Question" rows="2">{{ question.question_text }}</textarea>
+            </div>
+
+            <!-- Image Upload Section -->
+            <div class="image-upload-section">
+                <label class="image-upload-label">
+                    <i class="bi bi-image"></i> Question Image (Optional)
+                </label>
+                <input type="file" id="imageInput" accept="image/*">
+                <button type="button" class="upload-btn" onclick="document.getElementById('imageInput').click()">
+                    <i class="bi bi-cloud-upload"></i>
+                    <span id="uploadBtnText">{% if question.image %}Change Image{% else %}Upload Image{% endif %}</span>
+                </button>
+                <div class="image-preview-container" id="imagePreviewContainer" {% if not question.image %}style="display: none;"{% endif %}>
+                    <img id="imagePreview" class="image-preview" src="{% if question.image %}{{ question.image.url }}{% endif %}" alt="Question image">
+                    <button type="button" class="remove-image-btn" id="removeImageBtn" title="Remove image">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Question Type & Difficulty -->
+            <div class="d-flex gap-2 align-items-center mt-3 mb-3">
+                <div class="type-selector position-relative">
+                    <i class="bi bi-record-circle"></i>
+                    <span class="type-text">Multiple choice</span>
+                    <i class="bi bi-chevron-down ms-2"></i>
+
+                    <!-- Type Dropdown -->
+                    <div class="type-dropdown">
+                        <div class="type-option {% if question.question_type == 'multiple_choice' %}active{% endif %}" data-type="multiple_choice">
+                            <i class="bi bi-record-circle"></i>
+                            <span>Multiple choice</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'checkboxes' %}active{% endif %}" data-type="checkboxes">
+                            <i class="bi bi-check-square"></i>
+                            <span>Checkboxes</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'dropdown' %}active{% endif %}" data-type="dropdown">
+                            <i class="bi bi-chevron-down-square"></i>
+                            <span>Dropdown</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'short_answer' %}active{% endif %}" data-type="short_answer">
+                            <i class="bi bi-dash-lg"></i>
+                            <span>Short answer</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'paragraph' %}active{% endif %}" data-type="paragraph">
+                            <i class="bi bi-text-paragraph"></i>
+                            <span>Paragraph</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'true_false' %}active{% endif %}" data-type="true_false">
+                            <i class="bi bi-check-circle"></i>
+                            <span>True/False</span>
+                        </div>
+                        <div class="type-option {% if question.question_type == 'calculation' %}active{% endif %}" data-type="calculation">
+                            <i class="bi bi-calculator"></i>
+                            <span>Calculation</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Options Section (for option-based questions) -->
+            <div class="options-section" {% if question.question_type in 'short_answer,paragraph' %}style="display: none;"{% endif %}>
+                {% if question.option_a %}
+                <div class="option-item" data-option="A">
+                    <div class="option-{% if question.question_type == 'checkboxes' %}checkbox{% else %}radio{% endif %} {% if question.correct_answer == 'A' or 'A' in question.checkbox_answers %}correct{% endif %}"></div>
+                    <input type="text" class="option-input" placeholder="Option 1" value="{{ question.option_a }}" data-option-key="A">
+                    <i class="bi bi-x-lg option-close"></i>
+                </div>
+                {% endif %}
+                
+                {% if question.option_b %}
+                <div class="option-item" data-option="B">
+                    <div class="option-{% if question.question_type == 'checkboxes' %}checkbox{% else %}radio{% endif %} {% if question.correct_answer == 'B' or 'B' in question.checkbox_answers %}correct{% endif %}"></div>
+                    <input type="text" class="option-input" placeholder="Option 2" value="{{ question.option_b }}" data-option-key="B">
+                    <i class="bi bi-x-lg option-close"></i>
+                </div>
+                {% endif %}
+                
+                {% if question.option_c %}
+                <div class="option-item" data-option="C">
+                    <div class="option-{% if question.question_type == 'checkboxes' %}checkbox{% else %}radio{% endif %} {% if question.correct_answer == 'C' or 'C' in question.checkbox_answers %}correct{% endif %}"></div>
+                    <input type="text" class="option-input" placeholder="Option 3" value="{{ question.option_c }}" data-option-key="C">
+                    <i class="bi bi-x-lg option-close"></i>
+                </div>
+                {% endif %}
+                
+                {% if question.option_d %}
+                <div class="option-item" data-option="D">
+                    <div class="option-{% if question.question_type == 'checkboxes' %}checkbox{% else %}radio{% endif %} {% if question.correct_answer == 'D' or 'D' in question.checkbox_answers %}correct{% endif %}"></div>
+                    <input type="text" class="option-input" placeholder="Option 4" value="{{ question.option_d }}" data-option-key="D">
+                    <i class="bi bi-x-lg option-close"></i>
+                </div>
+                {% endif %}
+                
+                <button type="button" class="add-option-btn">
+                    <span>Add option</span>
+                </button>
+            </div>
+
+            <!-- Answer Text Section (for short answer and paragraph) -->
+            <div class="answer-text-section" {% if question.question_type not in 'short_answer,paragraph' %}style="display: none;"{% endif %}>
+                <label style="color: var(--primary-color); font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">
+                    <i class="bi bi-pen"></i> Expected Answer
+                </label>
+                <textarea class="answer-text-input" placeholder="Enter the expected answer...">{{ question.answer_text }}</textarea>
+                <div style="margin-top: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <input type="checkbox" class="case-sensitive-checkbox" id="case-sensitive" {% if question.case_sensitive %}checked{% endif %} style="cursor: pointer;">
+                    <label for="case-sensitive" style="cursor: pointer; font-size: 0.9rem; color: var(--primary-color); margin: 0;">Case sensitive</label>
+                </div>
+            </div>
+
+            <!-- Explanation Section -->
+            <div class="explanation-section {% if question.explanation %}show{% endif %}">
+                <label style="color: var(--primary-color); font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">
+                    <i class="bi bi-lightbulb"></i> Answer Explanation (Optional)
+                </label>
+                <textarea class="explanation-input" placeholder="Explain why this is the correct answer...">{{ question.explanation }}</textarea>
+            </div>
+        </div>
+
+        <!-- Question Footer -->
+        <div class="question-footer">
+            <div class="footer-actions">
+                <button type="button" class="icon-btn toggle-explanation {% if question.explanation %}active{% endif %}" title="Add explanation">
+                    <i class="bi bi-lightbulb"></i>
+                </button>
+            </div>
+            
+            <div class="required-toggle">
+                <span>Active</span>
+                <div class="toggle-switch {% if question.is_active %}active{% endif %}"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Floating Actions -->
+<div class="floating-actions">
+    <button type="button" class="fab secondary" onclick="window.location.href='{% url 'question_list' %}?subject={{ question.subject.id }}'">
+        <i class="bi bi-x-lg"></i>
+    </button>
+    <button type="button" class="fab" id="saveBtn">
+        <i class="bi bi-check-lg"></i>
+    </button>
+</div>
+
+<!-- Success Toast -->
+<div class="success-toast" id="successToast">
+    <i class="bi bi-check-circle-fill"></i>
+    <span id="toastMessage">Question updated successfully!</span>
+</div>
+
+{% csrf_token %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize question type
+document.addEventListener('DOMContentLoaded', function() {
+    const card = document.querySelector('.question-card');
+    const questionType = card.dataset.questionType;
+    
+    // Update UI based on question type
+    updateQuestionType(questionType);
+    
+    // Type selector click handler
+    const typeSelector = document.querySelector('.type-selector');
+    const typeDropdown = document.querySelector('.type-dropdown');
+    
+    typeSelector.addEventListener('click', function(e) {
+        e.stopPropagation();
+        typeDropdown.classList.toggle('show');
+    });
+    
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function() {
+        typeDropdown.classList.remove('show');
+    });
+    
+    // Type option selection
+    document.querySelectorAll('.type-option').forEach(option => {
+        option.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const type = this.dataset.type;
+            
+            // Update active state
+            document.querySelectorAll('.type-option').forEach(opt => opt.classList.remove('active'));
+            this.classList.add('active');
+            
+            // Update type text
+            const typeText = this.querySelector('span').textContent;
+            const icon = this.querySelector('i').className;
+            typeSelector.querySelector('.type-text').textContent = typeText;
+            typeSelector.querySelector('i:first-child').className = icon;
+            
+            // Update card data attribute
+            card.dataset.questionType = type;
+            
+            // Update UI
+            updateQuestionType(type);
+            
+            // Close dropdown
+            typeDropdown.classList.remove('show');
+        });
+    });
+    
+    // Option radio/checkbox click handlers
+    document.querySelectorAll('.option-radio, .option-checkbox').forEach(radio => {
+        radio.addEventListener('click', function() {
+            const questionType = card.dataset.questionType;
+            
+            if (questionType === 'checkboxes') {
+                // Toggle checkbox
+                this.classList.toggle('correct');
+            } else {
+                // Radio button - only one can be selected
+                document.querySelectorAll('.option-radio').forEach(r => r.classList.remove('correct'));
+                this.classList.add('correct');
+            }
+        });
+    });
+    
+    // Add option button
+    document.querySelector('.add-option-btn').addEventListener('click', function() {
+        const optionsSection = document.querySelector('.options-section');
+        const currentOptions = optionsSection.querySelectorAll('.option-item').length;
+        
+        if (currentOptions >= 4) return; // Max 4 options
+        
+        const nextOption = String.fromCharCode(65 + currentOptions); // A, B, C, D
+        const questionType = card.dataset.questionType;
+        const checkboxClass = questionType === 'checkboxes' ? 'checkbox' : 'radio';
+        
+        const optionHtml = `
+            <div class="option-item" data-option="${nextOption}">
+                <div class="option-${checkboxClass}"></div>
+                <input type="text" class="option-input" placeholder="Option ${currentOptions + 1}" data-option-key="${nextOption}">
+                <i class="bi bi-x-lg option-close"></i>
+            </div>
+        `;
+        
+        this.insertAdjacentHTML('beforebegin', optionHtml);
+        
+        // Attach event listeners to new option
+        const newOption = optionsSection.querySelectorAll('.option-item')[currentOptions];
+        const newRadio = newOption.querySelector('.option-radio, .option-checkbox');
+        newRadio.addEventListener('click', function() {
+            const questionType = card.dataset.questionType;
+            
+            if (questionType === 'checkboxes') {
+                this.classList.toggle('correct');
+            } else {
+                document.querySelectorAll('.option-radio').forEach(r => r.classList.remove('correct'));
+                this.classList.add('correct');
+            }
+        });
+        
+        const closeBtn = newOption.querySelector('.option-close');
+        closeBtn.addEventListener('click', function() {
+            newOption.remove();
+        });
+    });
+    
+    // Remove option button
+    document.querySelectorAll('.option-close').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const item = this.closest('.option-item');
+            const optionsSection = document.querySelector('.options-section');
+            const remainingOptions = optionsSection.querySelectorAll('.option-item').length;
+            
+            if (remainingOptions > 2) { // Keep at least 2 options
+                item.remove();
+            }
+        });
+    });
+    
+    // Toggle explanation
+    document.querySelector('.toggle-explanation').addEventListener('click', function() {
+        const explanationSection = document.querySelector('.explanation-section');
+        explanationSection.classList.toggle('show');
+        this.classList.toggle('active');
+    });
+    
+    // Toggle active switch
+    document.querySelector('.toggle-switch').addEventListener('click', function() {
+        this.classList.toggle('active');
+    });
+    
+    // Save button
+    document.getElementById('saveBtn').addEventListener('click', saveQuestion);
+});
+
+function updateQuestionType(type) {
+    const card = document.querySelector('.question-card');
+    const optionsSection = card.querySelector('.options-section');
+    const answerTextSection = card.querySelector('.answer-text-section');
+    
+    // Show/hide appropriate sections
+    if (type === 'short_answer' || type === 'paragraph') {
+        optionsSection.style.display = 'none';
+        answerTextSection.style.display = 'block';
+    } else {
+        optionsSection.style.display = 'block';
+        answerTextSection.style.display = 'none';
+        
+        // Update radio/checkbox appearance
+        const questionType = type;
+        const currentSelectors = optionsSection.querySelectorAll('.option-radio, .option-checkbox');
+        currentSelectors.forEach(selector => {
+            const isCorrect = selector.classList.contains('correct');
+            if (questionType === 'checkboxes') {
+                selector.className = 'option-checkbox';
+            } else {
+                selector.className = 'option-radio';
+            }
+            if (isCorrect) {
+                selector.classList.add('correct');
+            }
+        });
+    }
+}
+
+let currentImageFile = null;
+let removeImage = false;
+
+// Handle image file selection
+document.getElementById('imageInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        currentImageFile = file;
+        removeImage = false;
+        
+        // Preview the image
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('imagePreview').src = e.target.result;
+            document.getElementById('imagePreviewContainer').style.display = 'inline-block';
+            document.getElementById('uploadBtnText').textContent = 'Change Image';
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+// Handle image removal
+document.getElementById('removeImageBtn').addEventListener('click', function() {
+    currentImageFile = null;
+    removeImage = true;
+    document.getElementById('imagePreview').src = '';
+    document.getElementById('imagePreviewContainer').style.display = 'none';
+    document.getElementById('imageInput').value = '';
+    document.getElementById('uploadBtnText').textContent = 'Upload Image';
+});
+
+async function saveQuestion() {
+    const card = document.querySelector('.question-card');
+    const questionText = card.querySelector('.question-input').value.trim();
+    
+    if (!questionText) {
+        alert('Please enter the question text');
+        return;
+    }
+    
+    const questionType = card.dataset.questionType || 'multiple_choice';
+    const explanation = card.querySelector('.explanation-input')?.value.trim() || '';
+    const isActive = card.querySelector('.toggle-switch').classList.contains('active');
+    
+    let questionData = {
+        question_text: questionText,
+        question_type: questionType,
+        difficulty: 'medium',
+        explanation: explanation,
+        is_active: isActive
+    };
+    
+    // Handle different question types
+    if (questionType === 'short_answer' || questionType === 'paragraph') {
+        const answerText = card.querySelector('.answer-text-input')?.value.trim() || '';
+        const caseSensitive = card.querySelector('.case-sensitive-checkbox')?.checked || false;
+        
+        if (!answerText) {
+            alert('Please enter the expected answer');
+            return;
+        }
+        
+        questionData.answer_text = answerText;
+        questionData.case_sensitive = caseSensitive;
+        questionData.option_a = '';
+        questionData.option_b = '';
+        questionData.option_c = '';
+        questionData.option_d = '';
+        questionData.correct_answer = '';
+        questionData.checkbox_answers = '';
+    } else {
+        // For option-based questions
+        const options = card.querySelectorAll('.option-input');
+        const optionA = options[0]?.value.trim() || '';
+        const optionB = options[1]?.value.trim() || '';
+        const optionC = options[2]?.value.trim() || '';
+        const optionD = options[3]?.value.trim() || '';
+        
+        if (!optionA || !optionB) {
+            alert('Please provide at least 2 options');
+            return;
+        }
+        
+        questionData.option_a = optionA;
+        questionData.option_b = optionB;
+        questionData.option_c = optionC;
+        questionData.option_d = optionD;
+        
+        if (questionType === 'checkboxes') {
+            // For checkboxes, collect all checked options
+            const checkedOptions = [];
+            card.querySelectorAll('.option-checkbox.correct').forEach(checkbox => {
+                const option = checkbox.closest('.option-item').dataset.option;
+                checkedOptions.push(option);
+            });
+            
+            if (checkedOptions.length === 0) {
+                alert('Please select at least one correct answer');
+                return;
+            }
+            
+            questionData.checkbox_answers = checkedOptions.join(',');
+            questionData.correct_answer = '';
+        } else {
+            // For single answer questions
+            const correctRadio = card.querySelector('.option-radio.correct');
+            if (!correctRadio) {
+                alert('Please select the correct answer');
+                return;
+            }
+            const correctAnswer = correctRadio.closest('.option-item').dataset.option;
+            questionData.correct_answer = correctAnswer;
+            questionData.checkbox_answers = '';
+        }
+        
+        questionData.answer_text = '';
+        questionData.case_sensitive = false;
+    }
+    
+    // Save via AJAX
+    try {
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        
+        // Use FormData if there's an image to upload or remove
+        let response;
+        if (currentImageFile || removeImage) {
+            const formData = new FormData();
+            formData.append('question_json', JSON.stringify(questionData));
+            
+            if (currentImageFile) {
+                formData.append('image', currentImageFile);
+            }
+            
+            if (removeImage) {
+                questionData.remove_image = true;
+                formData.set('question_json', JSON.stringify(questionData));
+            }
+            
+            response = await fetch(window.location.href, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfToken
+                },
+                body: formData
+            });
+        } else {
+            // Use JSON if no image
+            response = await fetch(window.location.href, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify(questionData)
+            });
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showToast('Question updated successfully!');
+            setTimeout(() => {
+                window.location.href = '{% url "question_list" %}?subject={{ question.subject.id }}';
+            }, 1500);
+        } else {
+            alert('Error updating question: ' + (result.error || 'Unknown error'));
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to update question. Please try again.');
+    }
+}
+
+function showToast(message) {
+    const toast = document.getElementById('successToast');
+    const toastMessage = document.getElementById('toastMessage');
+    toastMessage.textContent = message;
+    toast.classList.add('show');
+    
+    setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3000);
+}
+
+// Auto-resize textareas
+document.addEventListener('input', function(e) {
+    if (e.target.matches('.question-input')) {
+        e.target.style.height = 'auto';
+        e.target.style.height = e.target.scrollHeight + 'px';
+    }
+});
+</script>
+{% endblock %}

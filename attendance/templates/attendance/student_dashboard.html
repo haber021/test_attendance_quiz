@@ -4,6 +4,92 @@
 
 {% block extra_css %}
 <style>
+    /* Birthday Greeting Styling */
+    .birthday-greeting-container {
+        margin-bottom: 2rem;
+    }
+
+    .birthday-greeting {
+        background: linear-gradient(135deg, #f472b6 0%, #ec4899 50%, #db2777 100%);
+        color: white;
+        border-radius: 12px;
+        padding: 2rem;
+        text-align: center;
+        box-shadow: 0 10px 30px -5px rgba(236, 72, 153, 0.3);
+        animation: birthdayPulse 2s ease-in-out infinite;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .birthday-greeting h3 {
+        font-size: 2.5rem;
+        font-weight: 700;
+        margin: 0.5rem 0;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .birthday-greeting .birthday-emoji {
+        font-size: 3rem;
+        margin: 0.5rem 0;
+        animation: balloonFloat 3s ease-in-out infinite;
+    }
+
+    .birthday-greeting p {
+        font-size: 1.1rem;
+        margin: 0.5rem 0;
+        font-weight: 500;
+    }
+
+    .birthday-greeting .age-badge {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.3);
+        padding: 0.5rem 1.5rem;
+        border-radius: 50px;
+        margin: 0.5rem;
+        font-size: 1.2rem;
+        font-weight: 600;
+        border: 2px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .birthday-greeting .lucky-day {
+        font-size: 1.3rem;
+        margin-top: 1rem;
+        font-weight: 600;
+        letter-spacing: 1px;
+    }
+
+    @keyframes birthdayPulse {
+        0%, 100% {
+            box-shadow: 0 10px 30px -5px rgba(236, 72, 153, 0.3);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 10px 40px -3px rgba(236, 72, 153, 0.5);
+            transform: scale(1.01);
+        }
+    }
+
+    @keyframes balloonFloat {
+        0%, 100% {
+            transform: translateY(0px) rotate(0deg);
+        }
+        25% {
+            transform: translateY(-15px) rotate(-5deg);
+        }
+        50% {
+            transform: translateY(-25px) rotate(0deg);
+        }
+        75% {
+            transform: translateY(-15px) rotate(5deg);
+        }
+    }
+
+    @keyframes confetti {
+        to {
+            transform: translateY(100vh) rotate(360deg);
+            opacity: 0;
+        }
+    }
+
     /* Page Header Styling */
     .page-header {
         background: linear-gradient(135deg, #059669 0%, #047857 100%);
@@ -64,7 +150,19 @@
             box-shadow: 0 0 0 10px rgba(255, 255, 255, 0);
         }
     }
-    
+
+    /* Message Bubble Animation */
+    @keyframes messageBubblePulse {
+        0%, 100% {
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4), 0 0 0 0 rgba(239, 68, 68, 0.7);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.6), 0 0 0 8px rgba(239, 68, 68, 0);
+            transform: scale(1.05);
+        }
+    }
+
     .auto-reload-controls {
         text-align: center;
     }
@@ -543,6 +641,34 @@
         <a href="{% url 'student_enroll_subjects' %}" class="header-action-btn">
             <i class="bi bi-book-plus me-2"></i>Enroll in Subjects
         </a>
+        <a href="{% url 'student_answer_statistics' %}" class="header-action-btn">
+            <i class="bi bi-bar-chart-line me-2"></i>Quiz Statistics
+        </a>
+        <a href="{% url 'student_birthday_messages' %}" class="header-action-btn" style="position: relative;">
+            <i class="bi bi-hearts me-2"></i>Birthday Messages
+            {% if birthday_message_count > 0 %}
+            <span style="position: absolute; top: -12px; right: -15px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.8rem; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4); animation: messageBubblePulse 2s infinite;">
+                {{ birthday_message_count }}
+            </span>
+            {% endif %}
+        </a>
+</div>
+
+<!-- Birthday Greeting Alert -->
+<div id="birthdayGreetingContainer" class="birthday-greeting-container" style="display: none;">
+    <div class="birthday-greeting">
+        <div class="birthday-emoji">🎉</div>
+        <h3>Happy Birthday!</h3>
+        <p id="studentNameGreeting"></p>
+        <div class="age-badge">
+            🎂 Age: <span id="studentAge"></span> years old
+        </div>
+        <div class="lucky-day">
+            ✨ Today is your lucky day! ✨
+        </div>
+        <p style="margin-top: 1.5rem; font-size: 1rem;">
+            <i class="bi bi-heart-fill" style="color: #fff;"></i> Wishing you a wonderful and fantastic day filled with joy and success!
+        </p>
     </div>
 </div>
 
@@ -1677,9 +1803,96 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="empty-state">
             <i class="bi bi-check-circle"></i>
             <h6>Excellent! No Absences</h6>
-            <p>{% if selected_subject_id or date_from or date_to %}You have no absences for the selected filters. Keep up the great attendance!{% else %}You have perfect attendance. Keep up the great work!{% endif %}</p>
         </div>
         {% endif %}
     </div>
 </div>
+
+<!-- Birthday Greeting JavaScript -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Get student birthday from context
+    const studentBirthday = '{{ student.birthday|date:"Y-m-d" }}';
+    const studentName = '{{ student.name }}';
+
+    // Check if birthday is set
+    if (!studentBirthday || studentBirthday === 'None') {
+        return;
+    }
+
+    // Get today's date
+    const today = new Date();
+    const todayFormatted = String(today.getFullYear()).padStart(4, '0') + '-' +
+                           String(today.getMonth() + 1).padStart(2, '0') + '-' +
+                           String(today.getDate()).padStart(2, '0');
+
+    // Parse birthday
+    const birthdayDate = new Date(studentBirthday);
+    const birthdayMonth = String(birthdayDate.getMonth() + 1).padStart(2, '0');
+    const birthdayDay = String(birthdayDate.getDate()).padStart(2, '0');
+    const todayMonth = String(today.getMonth() + 1).padStart(2, '0');
+    const todayDay = String(today.getDate()).padStart(2, '0');
+
+    // Check if today is the birthday (compare month and day)
+    if (birthdayMonth === todayMonth && birthdayDay === todayDay) {
+        // Calculate age
+        const birthYear = birthdayDate.getFullYear();
+        let age = today.getFullYear() - birthYear;
+
+        // Adjust age if birthday hasn't occurred this year yet
+        if (today.getMonth() < birthdayDate.getMonth() ||
+            (today.getMonth() === birthdayDate.getMonth() && today.getDate() < birthdayDate.getDate())) {
+            age--;
+        }
+
+        // Show birthday greeting
+        const container = document.getElementById('birthdayGreetingContainer');
+        const nameGreeting = document.getElementById('studentNameGreeting');
+        const ageDisplay = document.getElementById('studentAge');
+
+        nameGreeting.textContent = 'Dear ' + studentName + '!';
+        ageDisplay.textContent = age;
+
+        container.style.display = 'block';
+
+        // Create confetti effect
+        createConfetti();
+    }
+
+    // Function to create confetti animation
+    function createConfetti() {
+        const confettiPieces = 100;
+        const colors = ['#f472b6', '#ec4899', '#db2777', '#be185d', '#be123c', '#ea580c', '#facc15', '#22c55e'];
+
+        for (let i = 0; i < confettiPieces; i++) {
+            const confetti = document.createElement('div');
+            confetti.style.cssText = `
+                position: fixed;
+                width: 10px;
+                height: 10px;
+                background: ${colors[Math.floor(Math.random() * colors.length)]};
+                left: ${Math.random() * 100}%;
+                top: -10px;
+                border-radius: ${Math.random() > 0.5 ? '50%' : '0%'};
+                pointer-events: none;
+                z-index: 999;
+                opacity: ${Math.random() * 0.7 + 0.3};
+            `;
+
+            // Add animation
+            const duration = Math.random() * 3 + 2;
+            const delay = Math.random() * 0.5;
+            confetti.style.animation = `confetti ${duration}s linear ${delay}s forwards`;
+
+            document.body.appendChild(confetti);
+
+            // Remove element after animation
+            setTimeout(() => {
+                confetti.remove();
+            }, (duration + delay) * 1000);
+        }
+    }
+});
+</script>
+
 {% endblock %}

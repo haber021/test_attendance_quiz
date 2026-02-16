@@ -359,13 +359,16 @@
                     <i class="bi bi-check2-circle me-1"></i> 1 Question
                 </span>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
                 <a href="{% url 'question_setup' %}" class="btn btn-outline-secondary">
                     <i class="bi bi-arrow-left me-1"></i> Change Subject
                 </a>
                 <a href="{% url 'question_list' %}{% if subject %}?subject={{ subject.id }}{% endif %}" class="btn btn-secondary">
                     <i class="bi bi-list me-1"></i> View All
                 </a>
+                <button type="button" class="btn btn-outline-warning" onclick="openDefaultPointsModal()" title="Configure default points for new questions">
+                    <i class="bi bi-star-fill me-1"></i> Default Points
+                </button>
             </div>
         </div>
     </div>
@@ -392,6 +395,12 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Default Points Info -->
+    <div class="alert alert-info py-2 px-3 mb-3" style="background-color: #fff3cd; border-color: #ffc107;">
+        <i class="bi bi-star-fill text-warning"></i>
+        <small><strong>Default Points:</strong> {{ default_points|default:1 }} points per question (can be changed for each question below)</small>
     </div>
 
     <div class="row">
@@ -518,6 +527,16 @@
                                     {{ form.correct_answer }}
                                     <small class="form-text">Mark which option is the correct answer</small>
                                 </div>
+
+                                <div class="col-12 mb-3">
+                                    <label for="{{ form.points.id_for_label }}" class="form-label">
+                                        <i class="bi bi-star-fill text-warning"></i>
+                                        {{ form.points.label }}
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    {{ form.points }}
+                                    <small class="form-text">Points awarded for correct answer (1-100)</small>
+                                </div>
                             </div>
                         </div>
 
@@ -638,6 +657,45 @@
         </div>
     </div>
 </div>
+
+<!-- Default Points Settings Modal -->
+<div class="modal fade" id="defaultPointsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 15px; overflow: hidden;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%); color: white; border: none;">
+                <h5 class="modal-title">
+                    <i class="bi bi-star-fill me-2"></i>Default Question Points
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="padding: 2rem;">
+                <p class="text-muted mb-3">Set the default points that will be assigned to all new questions.</p>
+                <div class="mb-3">
+                    <label for="modalDefaultPoints" class="form-label fw-bold">
+                        <i class="bi bi-trophy-fill text-warning me-1"></i>Default Points:
+                    </label>
+                    <input type="number" class="form-control form-control-lg" id="modalDefaultPoints" 
+                           value="{{ default_points|default:1 }}" min="1" max="100" 
+                           style="border-radius: 10px; border: 2px solid #ffc107;">
+                    <small class="text-muted">Range: 1-100 points</small>
+                </div>
+                <div class="alert alert-info" style="background-color: #e3f2fd; border-color: #2196f3; border-radius: 10px;">
+                    <i class="bi bi-info-circle-fill text-primary me-2"></i>
+                    <small>This will only affect new questions. Existing questions will keep their current points.</small>
+                </div>
+            </div>
+            <div class="modal-footer" style="border: none; padding: 1rem 2rem 2rem;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" style="border-radius: 10px;">
+                    <i class="bi bi-x-circle me-1"></i>Cancel
+                </button>
+                <button type="button" class="btn btn-warning" onclick="saveDefaultPoints()" style="border-radius: 10px;">
+                    <i class="bi bi-check-circle me-1"></i>Save Settings
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
@@ -1132,6 +1190,59 @@ function confirmDeleteQuestion(questionId) {
         // Submit the form
         document.body.appendChild(form);
         form.submit();
+    }
+}
+
+function openDefaultPointsModal() {
+    const modal = new bootstrap.Modal(document.getElementById('defaultPointsModal'));
+    modal.show();
+}
+
+async function saveDefaultPoints() {
+    const newPoints = document.getElementById('modalDefaultPoints').value;
+    
+    if (newPoints < 1 || newPoints > 100) {
+        alert('Points must be between 1 and 100');
+        return;
+    }
+    
+    try {
+        const formData = new FormData();
+        formData.append('default_question_points', newPoints);
+        formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+        
+        const response = await fetch('{% url "update_default_points" %}', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Close modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('defaultPointsModal'));
+            modal.hide();
+            
+            // Show success message
+            alert('Default points updated to ' + newPoints + ' points successfully!');
+            
+            // Update display
+            const infoAlert = document.querySelector('.alert-info small');
+            if (infoAlert) {
+                infoAlert.innerHTML = '<strong>Default Points:</strong> ' + newPoints + ' points per question (can be changed for each question below)';
+            }
+            
+            // Update points field default value
+            const pointsInput = document.getElementById('id_points');
+            if (pointsInput && !pointsInput.value) {
+                pointsInput.value = newPoints;
+            }
+        } else {
+            alert('Error: ' + (result.error || 'Failed to update settings'));
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to update default points. Please try again.');
     }
 }
 

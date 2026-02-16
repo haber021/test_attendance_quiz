@@ -241,6 +241,27 @@
         box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.15);
     }
     
+    @keyframes bounce {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-8px);
+        }
+    }
+
+    /* Message Bubble Animation */
+    @keyframes messageBubblePulse {
+        0%, 100% {
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4), 0 0 0 0 rgba(239, 68, 68, 0.7);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.6), 0 0 0 8px rgba(239, 68, 68, 0);
+            transform: scale(1.05);
+        }
+    }
+
     /* Responsive Adjustments */
     @media (max-width: 768px) {
         .page-header {
@@ -270,6 +291,122 @@
             display: none;
         }
     }
+
+    /* Birthday Classmates Section */
+    .birthday-classmates-card {
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        margin-bottom: 2rem;
+        background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+        border-left: 5px solid #f59e0b;
+    }
+
+    .birthday-classmates-card .card-header {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: white;
+        border-radius: 12px 12px 0 0;
+        padding: 1rem 1.5rem;
+    }
+
+    .birthday-classmates-card .card-header h5 {
+        margin: 0;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .birthday-classmates-card .card-body {
+        padding: 1.5rem;
+    }
+
+    .birthday-classmate-item {
+        background: white;
+        border-radius: 10px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        border-left: 4px solid #f59e0b;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .birthday-classmate-item:hover {
+        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2);
+        transform: translateY(-2px);
+    }
+
+    .birthday-classmate-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.75rem;
+    }
+
+    .birthday-classmate-name {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-weight: 600;
+        color: #1f2937;
+    }
+
+    .birthday-classmate-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        object-fit: cover;
+    }
+
+    .birthday-age-badge {
+        display: inline-block;
+        background: #fef3c7;
+        color: #92400e;
+        padding: 0.25rem 0.75rem;
+        border-radius: 20px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        border: 1px solid #fcd34d;
+    }
+
+    .shared-subjects-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+    }
+
+    .shared-subject-badge {
+        background: linear-gradient(135deg, #fbbf24, #f59e0b);
+        color: white;
+        padding: 0.35rem 0.75rem;
+        border-radius: 15px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .birthday-icon {
+        display: inline-block;
+        animation: bounce 1.5s infinite;
+    }
+
+    @keyframes bounce {
+        0%, 100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-8px);
+        }
+    }
 </style>
 {% endblock %}
 
@@ -295,6 +432,16 @@
                     <span>Section: <strong>{% if student.section %}{{ student.section.name }}{% else %}N/A{% endif %}</strong></span>
                 </div>
             </div>
+        </div>
+        <div style="margin-top: 1rem;">
+            <a href="{% url 'student_birthday_messages' %}" class="btn btn-warning" style="background: rgba(255, 255, 255, 0.2); border: 2px solid rgba(255, 255, 255, 0.3); color: white; font-weight: 500; position: relative;">
+                <i class="bi bi-hearts me-2"></i>View Birthday Messages
+                {% if birthday_message_count > 0 %}
+                <span style="position: absolute; top: -10px; right: -15px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4); animation: messageBubblePulse 2s infinite;">
+                    {{ birthday_message_count }}
+                </span>
+                {% endif %}
+            </a>
         </div>
     </div>
 </div>
@@ -344,6 +491,59 @@
         </form>
     </div>
 </div>
+
+<!-- Birthday Classmates Notification Section -->
+{% if birthday_classmates %}
+<div class="card birthday-classmates-card">
+    <div class="card-header">
+        <h5>
+            <span class="birthday-icon">🎂</span>
+            Classmates Celebrating Today
+            <span class="badge bg-white text-warning ms-2">{{ birthday_classmates|length }}</span>
+        </h5>
+    </div>
+    <div class="card-body">
+        {% for bday_info in birthday_classmates %}
+        <div class="birthday-classmate-item" onclick="showBirthdayNotification(this)" data-student-id="{{ bday_info.student.id }}" data-student-name="{{ bday_info.student.name }}">
+            <div class="birthday-classmate-header">
+                <div class="birthday-classmate-name">
+                    {% if bday_info.student.profile_picture %}
+                    <img src="{{ bday_info.student.profile_picture.url }}" alt="{{ bday_info.student.name }}"
+                         class="birthday-classmate-avatar" style="object-fit: cover;">
+                    {% else %}
+                    <div class="birthday-classmate-avatar">
+                        {{ bday_info.student.name|slice:":1"|upper }}
+                    </div>
+                    {% endif %}
+                    <div>
+                        <div style="color: #1f2937; font-weight: 600;">{{ bday_info.student.name|upper }}</div>
+                        <small style="color: #6b7280;">ID: {{ bday_info.student.student_id|default:bday_info.student.rfid_id }}</small>
+                    </div>
+                </div>
+                <span class="birthday-age-badge">
+                    🎉 Age: {{ bday_info.age }}
+                </span>
+            </div>
+
+            {% if bday_info.shared_subjects %}
+            <div style="margin-top: 0.75rem;">
+                <small style="color: #666; font-weight: 500;">Shared Subjects:</small>
+                <div class="shared-subjects-list">
+                    {% for subject in bday_info.shared_subjects %}
+                    <span class="shared-subject-badge">
+                        <i class="bi bi-book-fill"></i>{{ subject.code }}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% else %}
+            <small style="color: #999; display: block; margin-top: 0.5rem;">No shared subjects</small>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 <!-- Students with Most Absences (Section & Subject Filter) -->
 {% if top_absences_by_section %}
@@ -527,6 +727,364 @@
         </div>
     </div>
 {% endif %}
+
+<!-- Birthday Update Modal -->
+<div class="modal fade" id="birthdayModal" tabindex="-1" aria-labelledby="birthdayModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title" id="birthdayModalLabel">
+                    <i class="bi bi-calendar-heart me-2"></i>Complete Your Profile
+                </h5>
+            </div>
+            <div class="modal-body">
+                <p class="mb-4">We need your date of birth to complete your profile. Please provide it below:</p>
+                <form id="birthdayForm">
+                    {% csrf_token %}
+                    <div class="form-group mb-3">
+                        <label for="birthdayInput" class="form-label fw-bold">Date of Birth <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control form-control-lg" id="birthdayInput" name="birthday" required>
+                        <small class="form-text text-muted mt-2 d-block">This will be saved to your student profile</small>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-info" id="birthdaySubmitBtn">
+                    <i class="bi bi-check-circle me-2"></i>Save Birthday
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- JavaScript for Birthday Modal -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const needBirthdayUpdate = {{ need_birthday_update|lower }};
+    const birthdayModal = new bootstrap.Modal(document.getElementById('birthdayModal'), {
+        backdrop: 'static',
+        keyboard: false
+    });
+    const birthdayForm = document.getElementById('birthdayForm');
+    const birthdayInput = document.getElementById('birthdayInput');
+    const birthdaySubmitBtn = document.getElementById('birthdaySubmitBtn');
+
+    // Show modal if birthday is not set
+    if (needBirthdayUpdate) {
+        birthdayModal.show();
+        birthdayInput.focus();
+    }
+
+    // Handle birthday form submission
+    birthdaySubmitBtn.addEventListener('click', function() {
+        if (!birthdayInput.value) {
+            alert('⚠️ Please select your date of birth.');
+            birthdayInput.focus();
+            return;
+        }
+
+        // Disable submit button and show loading state
+        birthdaySubmitBtn.disabled = true;
+        const originalText = birthdaySubmitBtn.innerHTML;
+        birthdaySubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Saving...';
+
+        // Get CSRF token
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+        // Send AJAX request
+        fetch('{% url "update_student_birthday" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRFToken': csrfToken,
+            },
+            body: new URLSearchParams({
+                'birthday': birthdayInput.value
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Show success message
+                const alertDiv = document.createElement('div');
+                alertDiv.className = 'alert alert-success alert-dismissible fade show';
+                alertDiv.innerHTML = `
+                    <i class="bi bi-check-circle me-2"></i>
+                    <strong>Success!</strong> Your birthday has been saved: ${data.birthday}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                `;
+
+                document.body.insertBefore(alertDiv, document.body.firstChild);
+
+                // Close modal after short delay
+                setTimeout(() => {
+                    birthdayModal.hide();
+                }, 1000);
+            } else {
+                alert('❌ Error: ' + data.message);
+                birthdaySubmitBtn.disabled = false;
+                birthdaySubmitBtn.innerHTML = originalText;
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('❌ An error occurred. Please try again.');
+            birthdaySubmitBtn.disabled = false;
+            birthdaySubmitBtn.innerHTML = originalText;
+        });
+    });
+
+    // Allow Enter key to submit
+    birthdayInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            birthdaySubmitBtn.click();
+        }
+    });
+});
+
+// Function to show birthday notification with messaging
+function showBirthdayNotification(element) {
+    // Get the classmate's info from data attributes
+    const studentId = element.getAttribute('data-student-id');
+    const name = element.getAttribute('data-student-name');
+    const ageBadge = element.querySelector('.birthday-age-badge');
+    const subjectsContainer = element.querySelector('.shared-subjects-list');
+
+    // Extract age from badge
+    const age = ageBadge ? ageBadge.textContent.match(/\d+/)[0] : '?';
+
+    // Get shared subjects
+    let subjectsHtml = '';
+    if (subjectsContainer) {
+        const subjects = subjectsContainer.querySelectorAll('.shared-subject-badge');
+        if (subjects.length > 0) {
+            subjectsHtml = '<div style="margin-top: 1rem;"><strong>📚 You Share These Subjects:</strong><div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem;">';
+            subjects.forEach(subject => {
+                const subjectCode = subject.textContent.trim();
+                subjectsHtml += `<span style="background: linear-gradient(135deg, #fbbf24, #f59e0b); color: white; padding: 0.5rem 1rem; border-radius: 20px; font-size: 0.95rem; font-weight: 500;">${subjectCode}</span>`;
+            });
+            subjectsHtml += '</div></div>';
+        }
+    }
+
+    // Create and show the notification modal with messaging
+    const modalHtml = `
+    <div class="modal fade" id="birthdayClassmateModal" tabindex="-1" aria-labelledby="birthdayClassmateModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content" style="background: linear-gradient(135deg, #fff9e6 0%, #fffbeb 100%);">
+                <div class="modal-header" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border: none;">
+                    <h5 class="modal-title" id="birthdayClassmateModalLabel" style="color: white; font-weight: 700;">
+                        <span style="font-size: 1.5rem; margin-right: 0.5rem;">🎉</span>Birthday Celebration!
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" style="padding: 2rem;">
+                    <div style="text-align: center; margin-bottom: 2rem;">
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">🎂🎈🎊</div>
+                        <h4 style="color: #1f2937; font-weight: 700; margin-bottom: 0.5rem;">${name}</h4>
+                        <p style="color: #666; font-size: 1.1rem; margin-bottom: 1.5rem;">
+                            is celebrating their <strong style="font-size: 1.3rem; color: #f59e0b;">${age}</strong> birthday today!
+                        </p>
+
+                        <div style="background: white; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; border-left: 4px solid #f59e0b;">
+                            <p style="color: #555; font-size: 1rem; margin: 0;">
+                                ✨ <strong>Today is ${name}'s lucky day!</strong> ✨
+                            </p>
+                        </div>
+
+                        ${subjectsHtml}
+                    </div>
+
+                    <!-- Message Sending Section -->
+                    <div style="background: white; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; border: 2px solid #f59e0b;">
+                        <h6 style="color: #1f2937; font-weight: 700; margin-bottom: 1rem;">
+                            <i class="bi bi-chat-left-dots me-2" style="color: #f59e0b;"></i>Send Birthday Wishes
+                        </h6>
+
+                        <form id="birthdayMessageForm">
+                            <div style="margin-bottom: 1rem;">
+                                <textarea id="birthdayMessageText" placeholder="Write your birthday wishes here... (max 500 characters)"
+                                    style="width: 100%; border: 2px solid #fcd34d; border-radius: 8px; padding: 0.75rem; font-family: 'Segoe UI', sans-serif; font-size: 0.95rem; resize: vertical; min-height: 80px;"
+                                    maxlength="500"></textarea>
+                                <small style="color: #666; display: block; margin-top: 0.5rem;">
+                                    <span id="charCount">0</span>/500 characters
+                                </small>
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                                <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0; cursor: pointer; color: #666;">
+                                    <input type="checkbox" id="isAnonymous" style="width: 18px; height: 18px; cursor: pointer;">
+                                    <span style="font-weight: 500;">Send as Anonymous</span>
+                                </label>
+                            </div>
+
+                            <button type="button" onclick="sendBirthdayMessage('${studentId}', '${name}')"
+                                style="width: 100%; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; padding: 0.75rem; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.3s ease;">
+                                <i class="bi bi-send me-2"></i>Send Birthday Wishes
+                            </button>
+                        </form>
+
+                        <div id="messageFeedback" style="margin-top: 1rem; display: none; padding: 0.75rem; border-radius: 6px; text-align: center; font-weight: 500;"></div>
+                    </div>
+
+                    <!-- Messages Display Section -->
+                    <div style="background: white; padding: 1.5rem; border-radius: 10px; border: 2px solid #fcd34d;">
+                        <h6 style="color: #1f2937; font-weight: 700; margin-bottom: 1rem;">
+                            <i class="bi bi-hearts me-2" style="color: #f59e0b;"></i>Birthday Messages <span id="messageCountBadge" style="background: #f59e0b; color: white; padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.85rem;">0</span>
+                        </h6>
+                        <div id="messagesContainer" style="max-height: 300px; overflow-y: auto;">
+                            <div style="text-align: center; color: #999; padding: 1rem;">
+                                <i class="bi bi-envelope-open me-2"></i>No messages yet. Be the first to wish!
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top: 2px solid #fcd34d;">
+                    <button type="button" class="btn btn-warning" data-bs-dismiss="modal">
+                        <i class="bi bi-hand-thumbs-up me-2"></i>Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    `;
+
+    // Remove any existing modal
+    const existingModal = document.getElementById('birthdayClassmateModal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+
+    // Add modal to page
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+    // Setup character counter
+    const messageText = document.getElementById('birthdayMessageText');
+    const charCount = document.getElementById('charCount');
+    messageText.addEventListener('input', function() {
+        charCount.textContent = this.value.length;
+    });
+
+    // Load existing messages
+    loadBirthdayMessages(studentId);
+
+    // Show modal
+    const modal = new bootstrap.Modal(document.getElementById('birthdayClassmateModal'));
+    modal.show();
+
+    // Clean up modal when hidden
+    document.getElementById('birthdayClassmateModal').addEventListener('hidden.bs.modal', function() {
+        this.remove();
+    });
+}
+
+// Function to send birthday message
+function sendBirthdayMessage(studentId, studentName) {
+    const messageText = document.getElementById('birthdayMessageText').value.trim();
+    const isAnonymous = document.getElementById('isAnonymous').checked;
+    const feedback = document.getElementById('messageFeedback');
+
+    if (!messageText) {
+        feedback.style.display = 'block';
+        feedback.style.background = '#fee2e2';
+        feedback.style.color = '#ca8a04';
+        feedback.textContent = '⚠️ Please write a message first!';
+        return;
+    }
+
+    // Show loading state
+    const button = event.target;
+    const originalText = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Sending...';
+
+    // Send message via AJAX
+    fetch('{% url "save_birthday_message" %}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+        },
+        body: new URLSearchParams({
+            'to_student_id': studentId,
+            'message': messageText,
+            'is_anonymous': isAnonymous
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Clear form
+            document.getElementById('birthdayMessageText').value = '';
+            document.getElementById('charCount').textContent = '0';
+            document.getElementById('isAnonymous').checked = false;
+
+            // Show success feedback
+            feedback.style.display = 'block';
+            feedback.style.background = '#dcfce7';
+            feedback.style.color = '#166534';
+            feedback.textContent = '✅ ' + data.message;
+
+            // Reload messages
+            setTimeout(() => {
+                loadBirthdayMessages(studentId);
+            }, 500);
+        } else {
+            feedback.style.display = 'block';
+            feedback.style.background = '#fee2e2';
+            feedback.style.color = '#991b1b';
+            feedback.textContent = '❌ ' + data.message;
+        }
+    })
+    .catch(error => {
+        feedback.style.display = 'block';
+        feedback.style.background = '#fee2e2';
+        feedback.style.color = '#991b1b';
+        feedback.textContent = '❌ Error sending message. Please try again.';
+    })
+    .finally(() => {
+        button.disabled = false;
+        button.innerHTML = originalText;
+    });
+}
+
+// Function to load birthday messages
+function loadBirthdayMessages(studentId) {
+    fetch(`{% url "get_birthday_messages" %}?student_id=${studentId}`)
+    .then(response => response.json())
+    .then(data => {
+        const container = document.getElementById('messagesContainer');
+        const countBadge = document.getElementById('messageCountBadge');
+
+        if (data.success && data.messages && data.messages.length > 0) {
+            countBadge.textContent = data.count;
+            let messagesHtml = '';
+
+            data.messages.forEach(msg => {
+                messagesHtml += `
+                <div style="background: #fffbeb; border-left: 4px solid #f59e0b; padding: 1rem; border-radius: 6px; margin-bottom: 0.75rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;">
+                        <strong style="color: #1f2937; display: block;">💬 ${msg.sender_name}</strong>
+                        <small style="color: #999; font-size: 0.85rem;">${msg.created_at_short}</small>
+                    </div>
+                    <p style="color: #666; margin: 0; line-height: 1.5; word-wrap: break-word;">
+                        "${msg.message}"
+                    </p>
+                </div>
+                `;
+            });
+
+            container.innerHTML = messagesHtml;
+        } else {
+            countBadge.textContent = '0';
+            container.innerHTML = '<div style="text-align: center; color: #999; padding: 1rem;"><i class="bi bi-envelope-open me-2"></i>No messages yet. Be the first to wish!</div>';
+        }
+    })
+    .catch(error => {
+        console.error('Error loading messages:', error);
+    });
+}
+</script>
 
 {% endblock %}
 

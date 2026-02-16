@@ -8,7 +8,7 @@ from django.utils.html import format_html, format_html_join
 from django.urls import reverse, path
 from django.template.response import TemplateResponse
 from django.http import HttpResponseForbidden
-from .models import Student, Subject, Attendance, Absent, SystemSettings, StudentSubject, EmailLog, SubjectSchedule, Adviser, Course, Instructor, Section, CalendarEvent, AbsenceEvidence, FeatureSuggestion, Question, GameSession, QuestionFolder, QuizAttempt, ExamSchedule, QuizViolation
+from .models import Student, Subject, Attendance, Absent, SystemSettings, StudentSubject, EmailLog, SubjectSchedule, Adviser, Course, Instructor, Section, CalendarEvent, AbsenceEvidence, FeatureSuggestion, Question, GameSession, QuestionFolder, QuizAttempt, ExamSchedule, QuizViolation, UserActiveSession, CrossDeviceQuizState, StudentQuestionOrder, BirthdayMessage
 
 @admin.register(Section)
 class SectionAdmin(admin.ModelAdmin):
@@ -662,6 +662,10 @@ class SystemSettingsAdmin(admin.ModelAdmin):
             'fields': ('questions_per_page',),
             'description': 'Configure admin panel display options (Range: 10-500 questions per page)'
         }),
+        ('Quiz/Question Settings', {
+            'fields': ('default_question_points',),
+            'description': 'Default points assigned to new questions (Range: 1-100 points)'
+        }),
         ('Notification Settings', {
             'fields': ('email_notifications_enabled', 'auto_send_reports', 'send_warnings_after')
         }),
@@ -762,8 +766,8 @@ class CalendarEventAdmin(admin.ModelAdmin):
 
 @admin.register(QuestionFolder)
 class QuestionFolderAdmin(admin.ModelAdmin):
-    list_display = ['name', 'subject', 'question_count_display', 'timer_status', 'next_button_status', 'is_active', 'created_by', 'created_at']
-    list_filter = ['subject', 'is_active', 'timer_enabled', 'enable_next_button', 'show_answer_feedback', 'created_at']
+    list_display = ['name', 'subject', 'question_count_display', 'timer_status', 'is_active', 'created_by', 'created_at']
+    list_filter = ['subject', 'is_active', 'timer_enabled', 'created_at']
     search_fields = ['name', 'description', 'subject__code', 'subject__name']
     autocomplete_fields = ['subject', 'created_by']
     date_hierarchy = 'created_at'
@@ -774,7 +778,7 @@ class QuestionFolderAdmin(admin.ModelAdmin):
             'fields': ('name', 'subject', 'description', 'is_active')
         }),
         ('Quiz Settings', {
-            'fields': ('timer_enabled', 'enable_next_button', 'show_answer_feedback', 'max_attempts'),
+            'fields': ('timer_enabled', 'time_limit_minutes', 'max_attempts'),
             'description': 'Configure how students interact with questions in this folder'
         }),
         ('Metadata', {
@@ -826,7 +830,7 @@ class QuestionFolderAdmin(admin.ModelAdmin):
 
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
-    list_display = ['question_text_preview', 'subject', 'folder', 'question_type', 'difficulty', 'correct_answer', 'options_count', 'is_active', 'created_by', 'created_at']
+    list_display = ['question_text_preview', 'subject', 'folder', 'question_type', 'difficulty', 'points', 'correct_answer', 'options_count', 'image_preview', 'is_active', 'created_by', 'created_at']
     list_filter = ['subject', 'folder', 'question_type', 'difficulty', 'is_active', 'created_at', 'subject__semester']
     search_fields = ['question_text', 'subject__code', 'subject__name', 'folder__name', 'option_a', 'option_b', 'option_c', 'option_d', 'explanation']
     autocomplete_fields = ['subject', 'folder', 'created_by']
@@ -834,8 +838,8 @@ class QuestionAdmin(admin.ModelAdmin):
     date_hierarchy = 'created_at'
     fieldsets = (
         ('Question Information', {
-            'fields': ('subject', 'folder', 'question_type', 'difficulty', 'question_text', 'is_active'),
-            'description': 'Select the subject and type of question. The subject determines which semester and course this question belongs to. Optionally assign to a folder (e.g., Quiz 1, Final Exam).'
+            'fields': ('subject', 'folder', 'question_type', 'difficulty', 'question_text', 'image', 'points', 'is_active'),
+            'description': 'Select the subject and type of question. The subject determines which semester and course this question belongs to. Optionally assign to a folder (e.g., Quiz 1, Final Exam). Add an image if needed (diagrams, charts, photos, etc.).'
         }),
         ('Answer Options', {
             'fields': ('option_a', 'option_b', 'option_c', 'option_d', 'correct_answer'),
@@ -902,7 +906,15 @@ class QuestionAdmin(admin.ModelAdmin):
             count += 1
         return f"{count} options"
     options_count.short_description = 'Options'
-    
+
+    def image_preview(self, obj):
+        """Display a thumbnail preview of the question image"""
+        if obj.image:
+            from django.utils.html import format_html
+            return format_html('<img src="{}" style="max-height: 50px; max-width: 100px; border-radius: 4px;" />', obj.image.url)
+        return "-"
+    image_preview.short_description = 'Image'
+
     # Bulk actions
     def activate_questions(self, request, queryset):
         """Activate selected questions"""
@@ -1474,3 +1486,256 @@ class QuizViolationAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         """Allow deletion for superusers only"""
         return request.user.is_superuser
+
+@admin.register(UserActiveSession)
+class UserActiveSessionAdmin(admin.ModelAdmin):
+    """Admin interface for monitoring active user sessions"""
+    list_display = ['user', 'session_key_short', 'ip_address', 'login_at', 'last_activity', 'is_active', 'user_type']
+    list_filter = ['is_active', 'login_at', 'last_activity']
+    search_fields = ['user__username', 'user__email', 'ip_address', 'session_key']
+    readonly_fields = ['user', 'session_key', 'ip_address', 'user_agent', 'login_at', 'last_activity']
+    date_hierarchy = 'login_at'
+    
+    fieldsets = (
+        ('Session Information', {
+            'fields': ('user', 'session_key', 'is_active')
+        }),
+        ('Login Details', {
+            'fields': ('ip_address', 'user_agent', 'login_at', 'last_activity')
+        }),
+    )
+    
+    def session_key_short(self, obj):
+        """Display shortened session key"""
+        return f"{obj.session_key[:16]}..." if len(obj.session_key) > 16 else obj.session_key
+    session_key_short.short_description = 'Session Key'
+    
+    def user_type(self, obj):
+        """Display user type (Student/Adviser/Admin)"""
+        if hasattr(obj.user, 'student_profile'):
+            return format_html('<span style="color: blue;">Student</span>')
+        elif hasattr(obj.user, 'adviser_profile'):
+            return format_html('<span style="color: green;">Adviser</span>')
+        elif obj.user.is_superuser:
+            return format_html('<span style="color: red;">Admin</span>')
+        else:
+            return format_html('<span style="color: gray;">Staff</span>')
+    user_type.short_description = 'User Type'
+    
+    def get_queryset(self, request):
+        """Optimize query with select_related"""
+        qs = super().get_queryset(request).select_related('user')
+        return qs
+    
+    def has_add_permission(self, request):
+        """Prevent manual creation - sessions are created automatically on login"""
+        return False
+    
+    def has_change_permission(self, request, obj=None):
+        """Allow superusers to change is_active status"""
+        return request.user.is_superuser
+    
+    def has_delete_permission(self, request, obj=None):
+        """Allow deletion for superusers only"""
+        return request.user.is_superuser
+    
+    actions = ['invalidate_sessions', 'delete_inactive_sessions']
+    
+    def invalidate_sessions(self, request, queryset):
+        """Mark selected sessions as inactive"""
+        count = queryset.update(is_active=False)
+        self.message_user(request, f'{count} session(s) marked as inactive.')
+    invalidate_sessions.short_description = 'Invalidate selected sessions'
+    
+    def delete_inactive_sessions(self, request, queryset):
+        """Delete all inactive sessions"""
+        inactive = queryset.filter(is_active=False)
+        count = inactive.count()
+        inactive.delete()
+        self.message_user(request, f'{count} inactive session(s) deleted.')
+    delete_inactive_sessions.short_description = 'Delete inactive sessions'
+
+@admin.register(CrossDeviceQuizState)
+class CrossDeviceQuizStateAdmin(admin.ModelAdmin):
+    """Admin interface for cross-device quiz state management"""
+    list_display = ['student', 'subject', 'folder_name', 'progress_display', 'status_display', 'last_device', 'last_updated']
+    list_filter = ['is_active', 'is_completed', 'subject', 'last_updated', 'time_started']
+    search_fields = ['student__name', 'student__student_id', 'subject__code', 'folder__name', 'state_key']
+    readonly_fields = ['state_key', 'time_started', 'last_updated', 'student', 'subject', 'folder']
+    date_hierarchy = 'time_started'
+    
+    fieldsets = (
+        ('Quiz Information', {
+            'fields': ('student', 'subject', 'folder', 'state_key')
+        }),
+        ('Progress', {
+            'fields': ('current_question_index', 'current_score', 'correct_count', 'wrong_count')
+        }),
+        ('Quiz Data', {
+            'fields': ('question_bank', 'used_question_ids', 'answers_data'),
+            'classes': ('collapse',)
+        }),
+        ('Timer & Status', {
+            'fields': ('time_started', 'time_remaining_seconds', 'last_updated', 'is_completed', 'is_active', 'expires_at')
+        }),
+        ('Device Tracking', {
+            'fields': ('last_device_info', 'last_ip_address')
+        }),
+    )
+    
+    def folder_name(self, obj):
+        """Display folder name or 'All Questions'"""
+        return obj.folder.name if obj.folder else "All Questions"
+    folder_name.short_description = 'Folder'
+    
+    def progress_display(self, obj):
+        """Display quiz progress"""
+        total = len(obj.question_bank) if obj.question_bank else 0
+        current = obj.current_question_index
+        percentage = obj.get_progress_percentage()
+        return format_html(
+            '<span style="font-weight: bold;">{}/{}</span> ({}%)',
+            current, total, percentage
+        )
+    progress_display.short_description = 'Progress'
+    
+    def status_display(self, obj):
+        """Display quiz status with color"""
+        if obj.is_completed:
+            return format_html('<span style="color: green; font-weight: bold;">✓ Completed</span>')
+        elif not obj.is_active:
+            return format_html('<span style="color: gray;">Inactive</span>')
+        elif obj.is_expired():
+            return format_html('<span style="color: red;">Expired</span>')
+        else:
+            return format_html('<span style="color: blue;">● In Progress</span>')
+    status_display.short_description = 'Status'
+    
+    def last_device(self, obj):
+        """Display device info"""
+        if not obj.last_device_info:
+            return '-'
+        
+        # Parse user agent to show device type
+        ua = obj.last_device_info.lower()
+        if 'mobile' in ua or 'android' in ua or 'iphone' in ua:
+            icon = '📱'
+        elif 'tablet' in ua or 'ipad' in ua:
+            icon = '📱'
+        else:
+            icon = '💻'
+        
+        ip = obj.last_ip_address or 'Unknown IP'
+        return format_html('{} {}', icon, ip)
+    last_device.short_description = 'Last Device'
+    
+    def get_queryset(self, request):
+        """Optimize queries"""
+        qs = super().get_queryset(request).select_related('student', 'subject', 'folder')
+        return qs
+    
+    def has_add_permission(self, request):
+        """Prevent manual creation - states are created automatically"""
+        return False
+    
+    def has_change_permission(self, request, obj=None):
+        """Allow superusers to modify states if needed"""
+        return request.user.is_superuser
+    
+    def has_delete_permission(self, request, obj=None):
+        """Allow deletion for cleanup"""
+        return request.user.is_superuser
+    
+    actions = ['mark_as_completed', 'deactivate_states', 'delete_expired_states']
+    
+    def mark_as_completed(self, request, queryset):
+        """Mark selected quiz states as completed"""
+        count = queryset.update(is_completed=True, is_active=False)
+        self.message_user(request, f'{count} quiz state(s) marked as completed.')
+    mark_as_completed.short_description = 'Mark as completed'
+    
+    def deactivate_states(self, request, queryset):
+        """Deactivate selected quiz states"""
+        count = queryset.update(is_active=False)
+        self.message_user(request, f'{count} quiz state(s) deactivated.')
+    deactivate_states.short_description = 'Deactivate selected states'
+    
+    def delete_expired_states(self, request, queryset):
+        """Delete expired quiz states"""
+        from django.utils import timezone
+        expired = queryset.filter(expires_at__lt=timezone.now())
+        count = expired.count()
+        expired.delete()
+        self.message_user(request, f'{count} expired quiz state(s) deleted.')
+    delete_expired_states.short_description = 'Delete expired states'
+
+
+@admin.register(StudentQuestionOrder)
+class StudentQuestionOrderAdmin(admin.ModelAdmin):
+    """Admin interface for student question shuffle orders"""
+    list_display = ['student', 'folder', 'question_preview', 'position', 'created_at']
+    list_filter = ['folder__subject', 'folder', 'created_at']
+    search_fields = ['student__name', 'student__student_id', 'folder__name', 'question__question_text']
+    readonly_fields = ['created_at']
+    ordering = ['folder', 'student', 'position']
+    list_per_page = 50
+    
+    fieldsets = (
+        ('Student & Folder', {
+            'fields': ('student', 'folder')
+        }),
+        ('Question Details', {
+            'fields': ('question', 'position')
+        }),
+        ('Metadata', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    def question_preview(self, obj):
+        """Show preview of question text"""
+        return obj.question.question_text[:60] + '...' if len(obj.question.question_text) > 60 else obj.question.question_text
+    question_preview.short_description = 'Question'
+    
+    def has_add_permission(self, request):
+        """Disable manual adding - should be created via shuffle action"""
+        return False
+
+
+@admin.register(BirthdayMessage)
+class BirthdayMessageAdmin(admin.ModelAdmin):
+    """Admin interface for birthday messages"""
+    list_display = ['sender_display', 'to_student', 'message_preview', 'is_anonymous', 'created_at']
+    list_filter = ['to_student', 'is_anonymous', 'created_at']
+    search_fields = ['from_student__name', 'to_student__name', 'message']
+    readonly_fields = ['created_at', 'from_student', 'to_student']
+    date_hierarchy = 'created_at'
+    list_per_page = 50
+
+    fieldsets = (
+        ('Birthday Wishes', {
+            'fields': ('from_student', 'to_student', 'message', 'is_anonymous')
+        }),
+        ('Metadata', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+
+    def sender_display(self, obj):
+        """Display sender name or 'Anonymous'"""
+        if obj.is_anonymous:
+            return format_html('<em style="color: #999;">🎉 Anonymous</em>')
+        return obj.from_student.name
+    sender_display.short_description = 'From'
+
+    def message_preview(self, obj):
+        """Show preview of message"""
+        preview = obj.message[:60] + '...' if len(obj.message) > 60 else obj.message
+        return preview
+    message_preview.short_description = 'Message'
+
+    def has_add_permission(self, request):
+        """Disable manual adding - messages are created via form"""
+        return False

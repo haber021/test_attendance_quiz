@@ -82,10 +82,16 @@
                                 
                                 <div class="mb-3">
                                     <label for="email" class="form-label fw-semibold">Email Address</label>
-                                    <input type="email" class="form-control custom-input" id="email" name="email" 
+                                    <input type="email" class="form-control custom-input" id="email" name="email"
                                            value="{{ student.email }}" placeholder="your.email@example.com" required>
                                 </div>
-                                
+
+                                <div class="mb-3">
+                                    <label for="birthday" class="form-label fw-semibold">Date of Birth</label>
+                                    <input type="date" class="form-control custom-input" id="birthday" name="birthday"
+                                           value="{{ student.birthday|date:'Y-m-d' }}" required>
+                                </div>
+
                                 <div class="mb-4">
                                     <label class="form-label fw-semibold d-block mb-2">Email Notifications</label>
                                     <div class="custom-switch-wrapper">

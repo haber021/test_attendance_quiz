@@ -5,73 +5,67 @@
 {% block extra_css %}
 <style>
     :root {
-        --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        --success-gradient: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
-        --info-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-        --warning-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-        --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-        --hover-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
-        --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        --card-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        --hover-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        --transition: all 0.2s ease;
     }
 
     body {
-        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        background: #f8f9fa;
         min-height: 100vh;
     }
 
     .page-header {
         background: white;
         padding: 2rem;
-        border-radius: 15px;
+        border-radius: 10px;
         box-shadow: var(--card-shadow);
         margin-bottom: 2rem;
-        animation: fadeInDown 0.6s ease-out;
     }
 
     .page-header h2 {
         margin: 0;
         font-weight: 700;
-        background: var(--primary-gradient);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
+        color: #333;
         display: flex;
         align-items: center;
         gap: 0.75rem;
     }
 
+    .page-header h2 i {
+        color: #0d6efd;
+    }
+
     .filter-card {
         background: white;
         border: none;
-        border-radius: 15px;
+        border-radius: 10px;
         box-shadow: var(--card-shadow);
         margin-bottom: 2rem;
         overflow: hidden;
-        animation: fadeIn 0.8s ease-out;
     }
 
     .stat-card {
         background: white;
         border: none;
-        border-radius: 15px;
+        border-radius: 10px;
         box-shadow: var(--card-shadow);
         transition: var(--transition);
         overflow: hidden;
-        animation: fadeInUp 0.6s ease-out;
     }
 
     .stat-card:hover {
-        transform: translateY(-5px);
+        transform: translateY(-2px);
         box-shadow: var(--hover-shadow);
     }
 
     .stat-card.stat-primary {
-        background: var(--primary-gradient);
+        background: #0d6efd;
         color: white;
     }
 
     .stat-card.stat-success {
-        background: var(--success-gradient);
+        background: #198754;
         color: white;
     }
 
@@ -101,18 +95,18 @@
     .folders-card {
         background: white;
         border: none;
-        border-radius: 15px;
+        border-radius: 10px;
         box-shadow: var(--card-shadow);
-        overflow: hidden;
-        animation: fadeInUp 0.8s ease-out;
+        overflow: visible;
     }
 
     .folders-table {
         margin: 0;
+        overflow: visible;
     }
 
     .folders-table thead {
-        background: var(--primary-gradient);
+        background: #0d6efd;
         color: white;
     }
 
@@ -128,16 +122,26 @@
     .folders-table tbody tr {
         transition: var(--transition);
         border-bottom: 1px solid #f0f0f0;
+        position: relative;
     }
 
     .folders-table tbody tr:hover {
         background: #f8f9fa;
         transform: scale(1.01);
+        z-index: 5;
     }
 
     .folders-table tbody td {
         padding: 1.25rem 1rem;
         vertical-align: middle;
+        overflow: visible;
+        position: relative;
+    }
+    
+    /* Increase z-index for row with open dropdown */
+    .folders-table tbody tr:has(.action-dropdown.show) {
+        z-index: 100;
+        position: relative;
     }
 
     .folder-name {
@@ -159,22 +163,22 @@
     }
 
     .badge-custom-primary {
-        background: var(--primary-gradient);
+        background: #0d6efd;
         color: white;
     }
 
     .badge-custom-info {
-        background: var(--info-gradient);
+        background: #0dcaf0;
         color: white;
     }
 
     .badge-custom-warning {
-        background: linear-gradient(135deg, #ffeaa7 0%, #fdcb6e 100%);
-        color: #2d3436;
+        background: #ffc107;
+        color: #000;
     }
 
     .btn {
-        border-radius: 8px;
+        border-radius: 6px;
         padding: 0.5rem 1.25rem;
         font-weight: 600;
         transition: var(--transition);
@@ -182,12 +186,13 @@
     }
 
     .btn-primary {
-        background: var(--primary-gradient);
+        background: #0d6efd;
     }
 
     .btn-primary:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+        background: #0b5ed7;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(13, 110, 253, 0.3);
     }
 
     .btn-group-sm .btn {
@@ -207,7 +212,7 @@
 
     .modal-content {
         border: none;
-        border-radius: 15px;
+        border-radius: 10px;
         overflow: hidden;
     }
 
@@ -217,15 +222,15 @@
     }
 
     .modal-header.bg-primary {
-        background: var(--primary-gradient) !important;
+        background: #0d6efd !important;
     }
 
     .modal-header.bg-danger {
-        background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%) !important;
+        background: #dc3545 !important;
     }
 
     .modal-header.bg-info {
-        background: var(--info-gradient) !important;
+        background: #0dcaf0 !important;
     }
 
     .modal-body {
@@ -245,42 +250,225 @@
     }
 
     .form-control, .form-select {
-        border: 2px solid #e0e0e0;
-        border-radius: 8px;
+        border: 1px solid #dee2e6;
+        border-radius: 6px;
         padding: 0.75rem 1rem;
         transition: var(--transition);
     }
 
     .form-control:focus, .form-select:focus {
-        border-color: #667eea;
-        box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.15);
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
     }
 
-    @keyframes fadeIn {
-        from { opacity: 0; }
-        to { opacity: 1; }
+    /* Simple Dropdown Actions Styling */
+    .action-dropdown {
+        position: relative;
+        display: inline-block;
+        z-index: 10;
     }
 
-    @keyframes fadeInDown {
-        from {
-            opacity: 0;
-            transform: translateY(-20px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
+    .action-dropdown-btn {
+        background: #0d6efd;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        padding: 0.5rem 1.25rem;
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+        transition: all 0.2s ease;
+        position: relative;
     }
 
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translateY(20px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
+    .action-dropdown-btn:hover {
+        background: #0b5ed7;
+        box-shadow: 0 2px 6px rgba(13, 110, 253, 0.3);
+    }
+    
+    .action-dropdown-btn:active {
+        transform: scale(0.98);
+    }
+
+    .action-dropdown-btn i:last-child {
+        transition: transform 0.25s ease;
+        font-size: 0.75rem;
+    }
+
+    .action-dropdown.show .action-dropdown-btn i:last-child {
+        transform: rotate(180deg);
+    }
+
+    .action-dropdown-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 5px);
+        right: 0;
+        left: auto;
+        background: white;
+        border-radius: 6px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        min-width: 250px;
+        max-width: 300px;
+        z-index: 99999;
+        border: 1px solid #dee2e6;
+        overflow: visible;
+        padding: 0.5rem 0;
+        margin-top: 0;
+        opacity: 0;
+        transform: translateY(-10px);
+        transition: opacity 0.2s ease, transform 0.2s ease;
+        pointer-events: none;
+    }
+
+    .action-dropdown.show .action-dropdown-menu {
+        display: block;
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+    }
+    
+    .action-dropdown.show .action-dropdown-btn {
+        position: relative;
+        z-index: 100000;
+        background: #0b5ed7;
+    }
+
+    .action-dropdown-item {
+        display: flex !important;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1.25rem;
+        border: none;
+        background: white;
+        width: 100%;
+        text-align: left;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        color: #333;
+        border-bottom: none;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+        position: relative;
+        z-index: 100001;
+    }
+
+    .action-dropdown-item:last-child {
+        border-bottom: none;
+    }
+
+    .action-dropdown-item i {
+        font-size: 1.1rem;
+        width: 20px;
+        text-align: center;
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+
+    .action-dropdown-item span {
+        flex: 1;
+        color: inherit;
+    }
+
+    .action-dropdown-item:hover {
+        background: #f8f9fa;
+        text-decoration: none;
+        transform: translateX(3px);
+    }
+    
+    .action-dropdown-item:hover i {
+        transform: scale(1.1);
+    }
+
+    .action-dropdown-item:active {
+        transform: scale(0.98) translateX(3px);
+    }
+
+    .action-dropdown-item.item-info {
+        color: #0dcaf0;
+    }
+
+    .action-dropdown-item.item-info:hover {
+        background: #e7f6f8;
+        color: #087990;
+    }
+
+    .action-dropdown-item.item-secondary {
+        color: #6c757d;
+    }
+
+    .action-dropdown-item.item-secondary:hover {
+        background: #f8f9fa;
+        color: #495057;
+    }
+
+    .action-dropdown-item.item-success {
+        color: #198754;
+    }
+
+    .action-dropdown-item.item-success:hover {
+        background: #d1f4e0;
+        color: #0d5132;
+    }
+
+    .action-dropdown-item.item-warning {
+        color: #ffc107;
+    }
+
+    .action-dropdown-item.item-warning:hover {
+        background: #fff8e1;
+        color: #997404;
+    }
+
+    .action-dropdown-item.item-primary {
+        color: #0d6efd;
+    }
+
+    .action-dropdown-item.item-primary:hover {
+        background: #e7f1ff;
+        color: #084298;
+    }
+
+    .action-dropdown-item.item-danger {
+        color: #dc3545;
+    }
+
+    .action-dropdown-item.item-danger:hover {
+        background: #f8d7da;
+        color: #842029;
+    }
+
+    .action-dropdown-divider {
+        height: 1px;
+        background: #dee2e6;
+        margin: 0.5rem 0;
+    }
+
+    /* Ensure table cell doesn't cut off dropdown */
+    .folders-table tbody td {
+        padding: 1.25rem 1rem;
+        vertical-align: middle;
+        overflow: visible;
+    }
+
+    .folders-table {
+        overflow: visible;
+        position: relative;
+    }
+
+    .table-responsive {
+        overflow: visible;
+    }
+    
+    /* Prevent row transform from affecting dropdown position */
+    .folders-table tbody tr:has(.action-dropdown.show):hover {
+        transform: none;
     }
 </style>
 {% endblock %}
@@ -353,21 +541,23 @@
     </div>
 
     <!-- Folders Table -->
-    <div class="folders-card">
-        <div class="table-responsive">
+    <div class="folders-card" style="overflow: visible;">
+        <div class="table-responsive" style="overflow: visible;">
             {% if folders %}
                 <table class="table folders-table mb-0">
                     <thead>
                         <tr>
-                            <th style="width: 18%">Folder Details</th>
-                            <th style="width: 13%">Subject</th>
-                            <th style="width: 20%">Description</th>
+                            <th style="width: 15%">Folder Details</th>
+                            <th style="width: 11%">Subject</th>
+                            <th style="width: 9%" class="text-center">Section</th>
+                            <th style="width: 7%" class="text-center" title="Students who completed quiz with scores">Completed</th>
+                            <th style="width: 18%">Description</th>
                             <th style="width: 7%" class="text-center">Questions</th>
-                            <th style="width: 7%" class="text-center">Timer</th>
-                            <th style="width: 8%" class="text-center">Feedback</th>
+                            <th style="width: 6%" class="text-center">Timer</th>
+                            <th style="width: 7%" class="text-center">Time Limit</th>
                             <th style="width: 7%" class="text-center">Max Attempts</th>
-                            <th style="width: 7%" class="text-center">Status</th>
-                            <th style="width: 13%" class="text-center">Actions</th>
+                            <th style="width: 5%" class="text-center">Status</th>
+                            <th style="width: 10%" class="text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -386,10 +576,30 @@
                             </td>
                             <td>
                                 <span class="badge badge-custom-primary">{{ folder.subject.code }}</span>
-                                <small class="d-block text-muted mt-1">{{ folder.subject.name|truncatewords:4 }}</small>
+                                <small class="d-block text-muted mt-1">{{ folder.subject.name|truncatewords:3 }}</small>
+                            </td>
+                            <td class="text-center">
+                                {% if folder.subject.sections.all %}
+                                    {% for section in folder.subject.sections.all %}
+                                        <span class="badge bg-info text-white me-1 mb-1">{{ section.code }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <small class="text-muted">No Section</small>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                {% if folder.student_count > 0 %}
+                                    <span class="badge bg-success" title="Students who completed quiz with scores">
+                                        <i class="bi bi-people-fill me-1"></i>{{ folder.student_count }}
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary" title="No completed submissions yet">
+                                        <i class="bi bi-people me-1"></i>0
+                                    </span>
+                                {% endif %}
                             </td>
                             <td>
-                                <small>{{ folder.description|default:"No description"|truncatewords:15 }}</small>
+                                <small>{{ folder.description|default:"No description"|truncatewords:12 }}</small>
                             </td>
                             <td class="text-center">
                                 {% if folder.question_count > 0 %}
@@ -415,13 +625,13 @@
                                 {% endif %}
                             </td>
                             <td class="text-center">
-                                {% if folder.show_answer_feedback %}
-                                    <span class="badge bg-success">
-                                        <i class="bi bi-check-circle-fill me-1"></i>Show
+                                {% if folder.time_limit_minutes > 0 %}
+                                    <span class="badge badge-custom-info">
+                                        <i class="bi bi-hourglass-split me-1"></i>{{ folder.time_limit_minutes }} min
                                     </span>
                                 {% else %}
-                                    <span class="badge bg-danger">
-                                        <i class="bi bi-x-circle me-1"></i>Hide
+                                    <span class="badge bg-secondary">
+                                        <i class="bi bi-infinity me-1"></i>No Limit
                                     </span>
                                 {% endif %}
                             </td>
@@ -448,32 +658,64 @@
                                 {% endif %}
                             </td>
                             <td class="text-center">
-                                <div class="btn-group btn-group-sm" role="group">
+                                <div class="action-dropdown">
                                     <button type="button" 
-                                            class="btn btn-info view-attempts-btn"
-                                            data-folder-id="{{ folder.id }}"
-                                            data-bs-toggle="modal" 
-                                            data-bs-target="#attemptsModal"
-                                            title="View Student Attempts">
-                                        <i class="bi bi-list-check"></i>
+                                            class="action-dropdown-btn"
+                                            onclick="toggleDropdown(event, this)">
+                                        <i class="bi bi-lightning-charge-fill"></i>
+                                        <span>Actions</span>
+                                        <i class="bi bi-chevron-down"></i>
                                     </button>
-                                    <a href="{% url 'folder_download_scores_pdf' folder.id %}" 
-                                       class="btn btn-success"
-                                       title="Download Scores PDF">
-                                        <i class="bi bi-file-pdf"></i>
-                                    </a>
-                                    <button type="button" class="btn btn-primary" 
-                                            data-bs-toggle="modal" 
-                                            data-bs-target="#editFolderModal{{ folder.id }}"
-                                            title="Edit Folder">
-                                        <i class="bi bi-pencil-fill"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-danger"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#deleteFolderModal{{ folder.id }}"
-                                            title="Delete Folder">
-                                        <i class="bi bi-trash-fill"></i>
-                                    </button>
+                                    <div class="action-dropdown-menu">
+                                        <button type="button" 
+                                                class="action-dropdown-item item-info view-attempts-btn"
+                                                data-folder-id="{{ folder.id }}"
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#attemptsModal">
+                                            <i class="bi bi-list-check"></i>
+                                            <span>View Student Attempts</span>
+                                        </button>
+                                        <a href="{% url 'folder_edit_all_questions' folder.id %}" 
+                                           class="action-dropdown-item item-primary">
+                                            <i class="bi bi-pencil-square"></i>
+                                            <span>Edit All Questions</span>
+                                        </a>
+                                        <button type="button" 
+                                                class="action-dropdown-item item-secondary"
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#shuffleFolderModal{{ folder.id }}">
+                                            <i class="bi bi-shuffle"></i>
+                                            <span>Shuffle Questions</span>
+                                        </button>
+                                        <a href="{% url 'folder_download_scores_pdf' folder.id %}" 
+                                           class="action-dropdown-item item-success">
+                                            <i class="bi bi-file-pdf"></i>
+                                            <span>Download Scores PDF</span>
+                                        </a>
+                                        <div class="action-dropdown-divider"></div>
+                                        <button type="button" 
+                                                class="action-dropdown-item item-warning" 
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#duplicateFolderModal{{ folder.id }}">
+                                            <i class="bi bi-copy"></i>
+                                            <span>Duplicate Folder</span>
+                                        </button>
+                                        <button type="button" 
+                                                class="action-dropdown-item item-primary" 
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#editFolderModal{{ folder.id }}">
+                                            <i class="bi bi-pencil-fill"></i>
+                                            <span>Edit Folder</span>
+                                        </button>
+                                        <div class="action-dropdown-divider"></div>
+                                        <button type="button" 
+                                                class="action-dropdown-item item-danger"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#deleteFolderModal{{ folder.id }}">
+                                            <i class="bi bi-trash-fill"></i>
+                                            <span>Delete Folder</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
@@ -498,6 +740,107 @@
 
 <!-- Modals -->
 {% for folder in folders %}
+    <!-- Duplicate Folder Modal -->
+    <div class="modal fade" id="duplicateFolderModal{{ folder.id }}" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <form method="POST" action="{% url 'folder_duplicate' folder.id %}">
+                    {% csrf_token %}
+                    <div class="modal-header bg-warning text-dark">
+                        <h5 class="modal-title">
+                            <i class="bi bi-copy me-2"></i>Duplicate Folder
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-info">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            You are duplicating <strong>"{{ folder.name }}"</strong> ({{ folder.question_count }} question{% if folder.question_count != 1 %}s{% endif %}).
+                            All settings and questions will be copied to the new folder.
+                        </div>
+                        <div class="mb-3">
+                            <label for="duplicate_subject_{{ folder.id }}" class="form-label">Subject <span class="text-danger">*</span></label>
+                            <select class="form-select" id="duplicate_subject_{{ folder.id }}" name="subject" required>
+                                <option value="">-- Select Subject --</option>
+                                {% for subject in subjects %}
+                                    <option value="{{ subject.id }}" {% if subject.id == folder.subject.id %}selected{% endif %}>
+                                        {{ subject.code }} - {{ subject.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <small class="form-text text-muted">You can keep the same subject or select a different one</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="duplicate_name_{{ folder.id }}" class="form-label">New Folder Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="duplicate_name_{{ folder.id }}" name="name" value="{{ folder.name }} (Copy)" required>
+                            <small class="form-text text-muted">Enter a unique name for the duplicated folder</small>
+                        </div>
+                        <div class="alert alert-warning mb-0">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            <strong>Note:</strong> All questions will be copied and assigned to the selected subject.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="bi bi-x-circle me-1"></i>Cancel
+                        </button>
+                        <button type="submit" class="btn btn-warning">
+                            <i class="bi bi-copy me-1"></i>Duplicate Folder
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shuffle Questions Modal -->
+    <div class="modal fade" id="shuffleFolderModal{{ folder.id }}" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST" action="{% url 'folder_shuffle_questions' folder.id %}">
+                    {% csrf_token %}
+                    <div class="modal-header bg-secondary text-white">
+                        <h5 class="modal-title">
+                            <i class="bi bi-shuffle me-2"></i>Shuffle Questions
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-info">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            <strong>Folder:</strong> {{ folder.name }}<br>
+                            <strong>Subject:</strong> {{ folder.subject.code }} - {{ folder.subject.name }}<br>
+                            <strong>Questions:</strong> {{ folder.question_count }} active question{% if folder.question_count != 1 %}s{% endif %}
+                        </div>
+                        <p class="mb-3">
+                            <i class="bi bi-people-fill text-primary me-2"></i>
+                            This will create a <strong>unique shuffled question order</strong> for each student enrolled in 
+                            <strong>{{ folder.subject.code }}</strong>.
+                        </p>
+                        <div class="alert alert-warning mb-0">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            <strong>Important:</strong>
+                            <ul class="mb-0 mt-2">
+                                <li>Each student will receive questions in a different random order</li>
+                                <li>Only students currently enrolled in {{ folder.subject.code }} will get shuffled orders</li>
+                                <li>Previous shuffle orders for this folder will be replaced</li>
+                                <li>Minimum 2 active questions required to shuffle</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="bi bi-x-circle me-1"></i>Cancel
+                        </button>
+                        <button type="submit" class="btn btn-secondary">
+                            <i class="bi bi-shuffle me-1"></i>Shuffle Now
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Edit Folder Modal -->
     <div class="modal fade" id="editFolderModal{{ folder.id }}" tabindex="-1">
         <div class="modal-dialog modal-lg">
@@ -535,45 +878,34 @@
                             <div class="col-md-6">
                                 <div class="mb-3 form-check">
                                     <input type="checkbox" class="form-check-input" id="edit_timer_enabled_{{ folder.id }}" name="timer_enabled" {% if folder.timer_enabled %}checked{% endif %}>
-                    <label class="form-check-label" for="edit_timer_enabled_{{ folder.id }}">
-                        <i class="bi bi-clock me-1"></i>Enable Timer
-                    </label>
-                    <small class="form-text text-muted d-block">Students must answer within time limit</small>
-                </div>
-            </div>
-        </div>
-        <div class="row">
-            <div class="col-md-6">
-                <div class="mb-3 form-check">
-                    <input type="checkbox" class="form-check-input" id="edit_show_answer_feedback_{{ folder.id }}" name="show_answer_feedback" {% if folder.show_answer_feedback %}checked{% endif %}>
-                    <label class="form-check-label" for="edit_show_answer_feedback_{{ folder.id }}">
-                        <i class="bi bi-eye me-1"></i>Show Answer Feedback
-                    </label>
-                    <small class="form-text text-muted d-block">Highlight correct/incorrect answers immediately</small>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="mb-3 form-check">
-                    <input type="checkbox" class="form-check-input" id="edit_enable_next_button_{{ folder.id }}" name="enable_next_button" {% if folder.enable_next_button %}checked{% endif %}>
-                    <label class="form-check-label" for="edit_enable_next_button_{{ folder.id }}">
-                        <i class="bi bi-arrow-right-circle me-1"></i>Enable Next Button
-                    </label>
-                    <small class="form-text text-muted d-block">Show Next button for manual navigation (works when timer is off)</small>
-                </div>
-            </div>
-        </div>
-        <div class="row">
-            <div class="col-md-12">
-                <div class="mb-3">
-                    <label for="edit_max_attempts_{{ folder.id }}" class="form-label">
-                        <i class="bi bi-arrow-repeat me-1"></i>Maximum Attempts
-                    </label>
-                    <input type="number" class="form-control" id="edit_max_attempts_{{ folder.id }}" name="max_attempts" 
-                           min="0" value="{{ folder.max_attempts }}" placeholder="0 = Unlimited">
-                    <small class="form-text text-muted d-block">0 = unlimited attempts</small>
-                </div>
-            </div>
-        </div>
+                                    <label class="form-check-label" for="edit_timer_enabled_{{ folder.id }}">
+                                        <i class="bi bi-clock-fill me-1"></i>Enable Timer
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="edit_time_limit_{{ folder.id }}" class="form-label">
+                                        <i class="bi bi-hourglass-split me-1"></i>Time Limit (Minutes)
+                                    </label>
+                                    <input type="number" class="form-control" id="edit_time_limit_{{ folder.id }}" name="time_limit_minutes" 
+                                           min="0" value="{{ folder.time_limit_minutes }}" placeholder="0 = No time limit">
+                                    <small class="form-text text-muted d-block">Total time allowed to complete all questions (0 = no time limit)</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="edit_max_attempts_{{ folder.id }}" class="form-label">
+                                        <i class="bi bi-arrow-repeat me-1"></i>Maximum Attempts
+                                    </label>
+                                    <input type="number" class="form-control" id="edit_max_attempts_{{ folder.id }}" name="max_attempts" 
+                                           min="0" value="{{ folder.max_attempts }}" placeholder="0 = Unlimited">
+                                    <small class="form-text text-muted d-block">0 = unlimited attempts</small>
+                                </div>
+                            </div>
+                        </div>
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
@@ -668,29 +1000,20 @@
                             <div class="mb-3 form-check">
                                 <input type="checkbox" class="form-check-input" id="create_timer_enabled" name="timer_enabled" checked>
                                 <label class="form-check-label" for="create_timer_enabled">
-                                    <i class="bi bi-clock me-1"></i>Enable Timer
+                                    <i class="bi bi-clock-fill me-1"></i>Enable Timer
                                 </label>
-                                <small class="form-text text-muted d-block">Students must answer within time limit</small>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3 form-check">
-                                <input type="checkbox" class="form-check-input" id="create_show_answer_feedback" name="show_answer_feedback">
-                                <label class="form-check-label" for="create_show_answer_feedback">
-                                    <i class="bi bi-eye me-1"></i>Show Answer Feedback
-                                </label>
-                                <small class="form-text text-muted d-block">Highlight correct/incorrect answers immediately</small>
                             </div>
                         </div>
                     </div>
                     <div class="row">
                         <div class="col-md-6">
-                            <div class="mb-3 form-check">
-                                <input type="checkbox" class="form-check-input" id="create_enable_next_button" name="enable_next_button">
-                                <label class="form-check-label" for="create_enable_next_button">
-                                    <i class="bi bi-arrow-right-circle me-1"></i>Enable Next Button
+                            <div class="mb-3">
+                                <label for="create_time_limit" class="form-label">
+                                    <i class="bi bi-hourglass-split me-1"></i>Time Limit (Minutes)
                                 </label>
-                                <small class="form-text text-muted d-block">Show Next button for manual navigation (works when timer is off)</small>
+                                <input type="number" class="form-control" id="create_time_limit" name="time_limit_minutes" 
+                                       min="0" value="30" placeholder="0 = No time limit">
+                                <small class="form-text text-muted d-block">Total time allowed to complete all questions (0 = no time limit)</small>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -850,7 +1173,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (data.students.length === 0) {
                     tbody.innerHTML = `
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">
+                            <td colspan="9" class="text-center text-muted py-4">
                                 <i class="bi bi-inbox display-4"></i>
                                 <p class="mt-2">No students have attempted this quiz yet.</p>
                             </td>
@@ -908,6 +1231,67 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('attemptsLoading').style.display = 'none';
                 document.getElementById('attemptsError').style.display = 'block';
             });
+    }
+});
+
+// Responsive Dropdown Actions Functionality
+let activeDropdown = null;
+
+function toggleDropdown(event, button) {
+    event.preventDefault();
+    event.stopPropagation();
+    
+    const dropdown = button.closest('.action-dropdown');
+    const isCurrentlyOpen = dropdown.classList.contains('show');
+    
+    // Close all dropdowns first
+    closeAllDropdowns();
+    
+    // If this dropdown wasn't open, open it now
+    if (!isCurrentlyOpen) {
+        dropdown.classList.add('show');
+        activeDropdown = dropdown;
+    } else {
+        activeDropdown = null;
+    }
+}
+
+function closeAllDropdowns() {
+    document.querySelectorAll('.action-dropdown.show').forEach(dropdown => {
+        dropdown.classList.remove('show');
+    });
+    activeDropdown = null;
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(event) {
+    const clickedInsideDropdown = event.target.closest('.action-dropdown');
+    if (!clickedInsideDropdown && activeDropdown) {
+        closeAllDropdowns();
+    }
+});
+
+// Close dropdown when clicking on any menu item
+document.addEventListener('click', function(event) {
+    const menuItem = event.target.closest('.action-dropdown-item');
+    if (menuItem) {
+        // Small delay to allow modal/link action to trigger
+        setTimeout(closeAllDropdowns, 100);
+    }
+});
+
+// Close dropdown on Escape key
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape' && activeDropdown) {
+        closeAllDropdowns();
+    }
+});
+
+// Prevent dropdown menu clicks from closing immediately
+document.addEventListener('click', function(event) {
+    const menu = event.target.closest('.action-dropdown-menu');
+    if (menu && !event.target.closest('.action-dropdown-item')) {
+        event.stopPropagation();
     }
 });
 </script>{% endblock %}

@@ -78,11 +78,18 @@ urlpatterns = [
     path('student/login/', views.student_login, name='student_login'),
     path('student/dashboard/', views.student_dashboard, name='student_dashboard'),
     path('student/absences/', views.student_absences, name='student_absences'),
+    path('student/absences/<int:attendance_id>/justify/', views.student_justify_absence, name='student_justify_absence'),
     path('student/enroll-subjects/', views.student_enroll_subjects, name='student_enroll_subjects'),
     path('student/features/', views.student_features_view, name='student_features'),
     path('student/suggest/', views.student_suggest_feature, name='student_suggest_feature'),
     path('student/profile/', views.student_profile_view, name='student_profile'),
     path('student/history/', views.student_history, name='student_history'),
+    path('api/student/update-birthday/', views.update_student_birthday, name='update_student_birthday'),
+    path('api/student/save-birthday-message/', views.save_birthday_message, name='save_birthday_message'),
+    path('api/student/get-birthday-messages/', views.get_birthday_messages, name='get_birthday_messages'),
+    path('student/birthday-messages/', views.student_birthday_messages, name='student_birthday_messages'),
+    path('student/answer-statistics/', views.student_answer_statistics, name='student_answer_statistics'),
+    path('student/quiz-attempt/<int:attempt_id>/', views.quiz_attempt_detail, name='quiz_attempt_detail'),
     path('student/logout/', views.student_logout, name='student_logout'),
     path('student/dino-game/', views.dino_game, name='dino_game'),
     path('api/dino-game/questions/', views.dino_game_questions_api, name='dino_game_questions_api'),
@@ -93,6 +100,12 @@ urlpatterns = [
     path('api/dino-game/save-review-session/', views.save_quiz_review_session, name='save_quiz_review_session'),
     path('api/dino-game/get-review-session/', views.get_quiz_review_session, name='get_quiz_review_session'),
     path('api/dino-game/clear-review-session/', views.clear_quiz_review_session, name='clear_quiz_review_session'),
+    
+    # Cross-Device Quiz State APIs
+    path('api/quiz/save-state/', views.save_cross_device_quiz_state, name='save_cross_device_quiz_state'),
+    path('api/quiz/load-state/', views.load_cross_device_quiz_state, name='load_cross_device_quiz_state'),
+    path('api/quiz/complete/', views.complete_cross_device_quiz, name='complete_cross_device_quiz'),
+    
     path('api/dino-game/log-violation/', views.dino_game_log_violation, name='dino_game_log_violation'),
     path('api/dino-game/get-violation-count/', views.dino_game_get_violation_count, name='dino_game_get_violation_count'),
     path('api/dino-game/get-violations/', views.dino_game_get_violations, name='dino_game_get_violations'),
@@ -107,6 +120,7 @@ urlpatterns = [
     path('adviser/subjects-monitor/', views.adviser_subjects_monitor, name='adviser_subjects_monitor'),
     path('adviser/absences/', views.adviser_absent_students, name='adviser_absent_students'),
     path('adviser/absences/mark-present/', views.adviser_mark_absences_present, name='adviser_mark_absences_present'),
+    path('adviser/evidence/decline/', views.decline_attendance_evidence, name='decline_attendance_evidence'),
     path('api/enrollment-requests-count/', views.enrollment_requests_count_api, name='enrollment_requests_count_api'),
     
     # API Endpoints for Form Dropdowns
@@ -137,8 +151,11 @@ urlpatterns = [
     path('folders/create/', views.folder_create, name='folder_create'),
     path('folders/<int:pk>/edit/', views.folder_edit, name='folder_edit'),
     path('folders/<int:pk>/delete/', views.folder_delete, name='folder_delete'),
+    path('folders/<int:pk>/duplicate/', views.folder_duplicate, name='folder_duplicate'),
+    path('folders/<int:pk>/shuffle/', views.folder_shuffle_questions, name='folder_shuffle_questions'),
     path('folders/<int:pk>/download-scores/', views.folder_download_scores_pdf, name='folder_download_scores_pdf'),
     path('folders/<int:pk>/attempts/', views.folder_attempts_api, name='folder_attempts_api'),
+    path('folders/<int:pk>/edit-questions/', views.folder_edit_all_questions, name='folder_edit_all_questions'),
     
     # Question Management
     path('questions/', views.question_list, name='question_list'),
@@ -148,4 +165,5 @@ urlpatterns = [
     path('questions/<int:pk>/delete/', views.question_delete, name='question_delete'),
     path('questions/delete-all/', views.delete_all_questions, name='delete_all_questions'),
     path('questions/<int:pk>/scores/', views.question_scores, name='question_scores'),
+    path('api/update-default-points/', views.update_default_points, name='update_default_points'),
 ]
